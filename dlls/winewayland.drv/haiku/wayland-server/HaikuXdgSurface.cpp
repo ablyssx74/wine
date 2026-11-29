@@ -91,6 +91,12 @@ void XdgSurfaceHook::HandleCommit()
 	}
 	fXdgSurface->fGeometry = fXdgSurface->fPendingGeometry;
 
+	// A maximized window stays in its place (a client that draws its own frame is moved by its geometry above).
+	HaikuXdgToplevel *maximized = fXdgSurface->fToplevel;
+	if (maximized != NULL && maximized->IsMaximizedOnly() && maximized->MaxFrame().IsValid()
+		&& !fXdgSurface->HasServerDecoration())
+		fXdgSurface->Window()->MoveTo(maximized->MaxFrame().LeftTop());
+
 	// initial window show
 	if (!fXdgSurface->fSurfaceInitalized && fXdgSurface->Surface()->Bitmap() != NULL) {
 		if (fXdgSurface->Surface()->ServerDecoration() != NULL
@@ -100,7 +106,15 @@ void XdgSurfaceHook::HandleCommit()
 		if (fXdgSurface->fToplevel != NULL) {
 			if (fXdgSurface->fToplevel->AtPoint())
 				fXdgSurface->fToplevel->MoveToPoint();
-			else
+			else if (fXdgSurface->fToplevel->IsMaximizedOnly()) {
+				// (maximized before it was shown: now that it has its look, the room its tab and border take is known)
+				const int32_t width = fXdgSurface->fToplevel->fWidth, height = fXdgSurface->fToplevel->fHeight;
+				fXdgSurface->fToplevel->ApplyMaximizedFrame();
+				if (width != fXdgSurface->fToplevel->fWidth || height != fXdgSurface->fToplevel->fHeight) {
+					fXdgSurface->fToplevel->DoSendConfigure();
+					fXdgSurface->SendConfigure(fXdgSurface->NextSerial());
+				}
+			} else
 				fXdgSurface->Window()->CenterOnScreen();
 		}
 		fXdgSurface->Window()->Show();

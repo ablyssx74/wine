@@ -16,6 +16,8 @@
 
 #include <Window.h>
 #include <Screen.h>
+#include <Deskbar.h>
+#include <Messenger.h>
 
 #include <cmath>
 #include <algorithm>
@@ -333,6 +335,78 @@ static bool UsableFrame(const BRect &frame, const BRect &screen)
 		(frame.Width() < screen.Width() - 8 || frame.Height() < screen.Height() - 8);
 }
 
+// The part of the screen a maximized window gets: all of it but the Deskbar (while it is there to be seen: not hidden) and
+// what hDesktop keeps for its dock, taskbar or shelf, which it is asked for. A window cannot be made smaller afterwards: the
+// client puts the size of the maximized state back.
+BRect HaikuXdgToplevel::MaximizedFrame()
+{
+	const BRect screen = BScreen(fWindow).Frame();
+	BRect area = screen;
+
+	BDeskbar deskbar;
+	if (deskbar.IsRunning() && !deskbar.IsAutoHide()) {
+		const BRect bar = deskbar.Frame();
+		if (bar.IsValid() && bar.Intersects(screen)) {
+			bool expanded = false;
+			switch (deskbar.Location(&expanded)) {
+				case B_DESKBAR_TOP:
+					area.top = bar.bottom + 2;
+					break;
+				case B_DESKBAR_BOTTOM:
+				case B_DESKBAR_LEFT_BOTTOM:
+				case B_DESKBAR_RIGHT_BOTTOM:
+					area.bottom = bar.top - 2;
+					break;
+				// in a corner: the whole side while it lists the programs, else only its own height at the top
+				case B_DESKBAR_LEFT_TOP:
+					if (expanded)
+						area.left = bar.right + 2;
+					else
+						area.top = bar.bottom + 2;
+					break;
+				default:
+					if (expanded)
+						area.right = bar.left - 2;
+					else
+						area.top = bar.bottom + 2;
+					break;
+			}
+		}
+	}
+
+	BMessenger dock("application/x-vnd.hdesktop");
+	if (dock.IsValid()) {
+		BMessage ask('hdwa'), answer;
+		BRect free;
+		if (dock.SendMessage(&ask, &answer, 200000, 200000) == B_OK && answer.FindRect("area", &free) == B_OK)
+			area = area & free;
+	}
+
+	// (nothing sensible left: the whole screen, as before)
+	if (!area.IsValid() || area.Width() < screen.Width() / 2 || area.Height() < screen.Height() / 2)
+		area = screen;
+
+	// room for the window's title tab and border, when the system draws them
+	const BRect decorator = fWindow->DecoratorFrame(), frame = fWindow->Frame();
+	if (decorator.IsValid()) {
+		area.left += std::max(0.0f, frame.left - decorator.left);
+		area.top += std::max(0.0f, frame.top - decorator.top);
+		area.right -= std::max(0.0f, decorator.right - frame.right);
+		area.bottom -= std::max(0.0f, decorator.bottom - frame.bottom);
+	}
+	return area;
+}
+
+// Gives a maximized window its place and size (the configure that tells the client is the caller's to send).
+void HaikuXdgToplevel::ApplyMaximizedFrame()
+{
+	fMaxFrame = MaximizedFrame();
+	fWindow->MoveTo(fMaxFrame.LeftTop());
+	fWindow->ResizeTo(fMaxFrame.Width(), fMaxFrame.Height());
+	fWidth = (int32_t)fMaxFrame.Width() + 1;
+	fHeight = (int32_t)fMaxFrame.Height() + 1;
+}
+
 void HaikuXdgToplevel::HandleSetMaximized()
 {
 	WTRACE("request set_maximized (max=%d full=%d)", (int)fState.maximized, (int)fState.fullscreen);
@@ -340,11 +414,10 @@ void HaikuXdgToplevel::HandleSetMaximized()
 	fState.maximized = true;
 	fSizeChanged = true;
 	if (!fState.fullscreen && UsableFrame(fWindow->Frame(), BScreen(fWindow).Frame())) fSavedPos = fWindow->Frame();	// (not the frame a fullscreen window took over)
-	BRect screenFrame = BScreen(fWindow).Frame();
-	fWindow->MoveTo(screenFrame.LeftTop());
-	fWindow->ResizeTo(screenFrame.Width(), screenFrame.Height());
-	fWidth = (int32_t)screenFrame.Width() + 1;
-	fHeight = (int32_t)screenFrame.Height() + 1;
+	if (fState.fullscreen) {
+		// (it stays as large as the fullscreen state wants)
+	} else
+		ApplyMaximizedFrame();
 	DoSendConfigure();
 	XdgSurface()->SendConfigure(XdgSurface()->NextSerial());
 }
@@ -394,7 +467,7 @@ void HaikuXdgToplevel::HandleUnsetFullscreen()
 	fState.fullscreen = false;
 	fSizeChanged = true;
 	if (fState.maximized) {
-		// still maximized: the window stays as large as the maximized state wants
+		ApplyMaximizedFrame();
 	} else if (UsableFrame(fSavedPos, BScreen(fWindow).Frame())) {
 		fWindow->MoveTo(fSavedPos.LeftTop());
 		fWindow->ResizeTo(fSavedPos.Width(), fSavedPos.Height());

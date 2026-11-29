@@ -22,6 +22,7 @@ private:
 	// at the point of the screen that Wine asked for; set by the app id "wine-popup@x,y"
 	bool fAtPoint = false;
 	BPoint fPoint;
+	BRect fMaxFrame;
 
 	bool fSizeLimitsDirty = false;
 	int32_t fMinWidth = 0, fMinHeight = 0;
@@ -55,6 +56,11 @@ public:
 	bool AtPoint() const {return fAtPoint;}
 	bool Resizable() const {return !fState.maximized && !fState.fullscreen && !fAtPoint;}
 	void MoveToPoint();
+	BRect MaximizedFrame();
+	void ApplyMaximizedFrame();
+	// Where a window that is maximized (and not full-screen) belongs.
+	bool IsMaximizedOnly() const { return fState.maximized && !fState.fullscreen; }
+	const BRect &MaxFrame() const { return fMaxFrame; }
 
 	void HandleSetParent(struct wl_resource *parent) override;
 	void HandleSetTitle(const char *title) override;
