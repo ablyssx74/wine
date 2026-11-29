@@ -113,8 +113,10 @@ static LSTATUS get_commands( HKEY key, const WCHAR *value, WCHAR *buffer, DWORD 
 
 static int open_http_url( const WCHAR *url )
 {
+    /* Haiku and RenkuOS: their own "open" uses the system's default browser; no other system has it at this path */
     static const WCHAR defaultbrowsers[] =
-        L"xdg-open\0"
+        L"/boot/system/bin/open\0"
+        "xdg-open\0"
         "/usr/bin/open\0"
         "firefox\0"
         "konqueror\0"
@@ -140,7 +142,8 @@ static int open_http_url( const WCHAR *url )
 static int open_mailto_url( const WCHAR *url )
 {
     static const WCHAR defaultmailers[] =
-        L"/usr/bin/open\0"
+        L"/boot/system/bin/open\0"      /* Haiku and RenkuOS: the default mail program */
+        "/usr/bin/open\0"
         "xdg-email\0"
         "mozilla-thunderbird\0"
         "thunderbird\0"

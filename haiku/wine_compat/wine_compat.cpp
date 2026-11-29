@@ -44,6 +44,15 @@ struct iframe {
 	uint64 ip, cs, flags, user_sp, user_ss;
 };
 
+// A kernel with support for 32-bit code of its own (RenkuOS from late November 2026) saves and loads each thread's %fs
+// selector. This driver, which leaves a selector in %fs and keeps the base in the thread's TLS field, would take the thread
+// storage away from any thread such a kernel switches. x86_save_tls_context() came with that support.
+struct elf_symbol_info {
+	addr_t	address;
+	size_t	size;
+};
+extern "C" status_t elf_lookup_kernel_symbol(const char* name, elf_symbol_info* info);
+
 extern "C" status_t arch_setup_signal_frame(void* thread, void* action, void* frameData);
 extern "C" iframe* x86_get_current_iframe(void);
 
@@ -631,6 +640,11 @@ init_hardware(void)
 extern "C" status_t
 init_driver(void)
 {
+	elf_symbol_info info;
+	if (elf_lookup_kernel_symbol("x86_save_tls_context", &info) == B_OK) {
+		dprintf("wine_compat: this kernel runs 32-bit code itself; not loading (the add-on can be removed)\n");
+		return B_NOT_SUPPORTED;
+	}
 	// the signal-frame patch is only for the kernel it was written for; the FS-base ioctl works anywhere it can verify itself
 	apply_patch();
 	call_all_cpus_sync(load_fs_selector, NULL);

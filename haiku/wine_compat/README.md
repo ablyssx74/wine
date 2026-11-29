@@ -4,6 +4,9 @@ Wine runs a 32-bit Windows program inside a 64-bit process (WoW64) and has to sw
 64-bit and 32-bit code. Stock Haiku has no way to set the FS base of a thread that survives a thread switch or a signal. This drop-in
 kernel driver provides it, without patching or replacing the kernel.
 
+A kernel with support of its own (RenkuOS from late November 2026) needs none of this: Wine uses the kernel there, and the add-on
+refuses to load, because that kernel saves each thread's `%fs` selector and the add-on would take threads their storage away.
+
 ## What it does
 
 * Hooks the kernel's signal delivery (it finds the one `call arch_setup_signal_frame` inside `handle_signals`, so it needs a kernel that

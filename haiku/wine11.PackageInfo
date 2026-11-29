@@ -1,5 +1,5 @@
 name			wine11
-version		11.20-90
+version		11.20-91
 architecture	x86_64
 summary		"Run Windows programs on Haiku and RenkuOS (Wine 11.20, experimental)"
 description		"Wine 11.20 with a Haiku port, for running Windows programs on 64-bit Haiku and RenkuOS. This is an
@@ -13,9 +13,11 @@ Before the first use, run `wineboot -u` and then `wineserver -w` to make a prefi
 through Wine Launcher.
 
 Not in this package:
-- 32-bit programs (many games and installers, Steam among them) need the wine_compat kernel add-on, which depends on
-the kernel version. Install it before making the prefix. Without it only 64-bit programs run.
-- Some programs (Chromium, WebView2, the Firefox sandbox) also need the wine_int3 kernel add-on.
+- 32-bit programs (many games and installers, Steam among them) need nothing extra on RenkuOS hrev60072+1383 or newer.
+On Haiku and older RenkuOS they need the wine_compat kernel add-on, which depends on the kernel version. Install it
+before making the prefix. Without it only 64-bit programs run.
+- On Haiku and older RenkuOS, some programs (Chromium, WebView2, the Firefox sandbox) also need the wine_int3 kernel
+add-on.
 - Graphics card support needs an NVIDIA card and the Nebula driver package. Direct3D games also need DXVK in the
 prefix.
 

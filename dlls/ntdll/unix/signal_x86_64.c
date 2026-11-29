@@ -90,12 +90,22 @@ extern status_t		_kern_generic_syscall(const char *subsystem, uint32 function,
 #endif
 /* 32-bit (WoW64) code needs %fs to point at the 32-bit TEB while it runs, and the Unix side needs it to point at Haiku's
  * thread storage. Haiku keeps the %fs base of a thread in the kernel and reloads it at every context switch, so switching it
- * has to go through the kernel: either THREAD_SET_FS_BASE of a patched kernel, or the wine_compat add-on (a drop-in kernel
- * driver that finds the field by itself). */
+ * has to go through the kernel. Three ways, tried in this order:
+ *  - a kernel with support of its own (RenkuOS from late November 2026): the team has a local descriptor table and a
+ *    thread keeps its FS selector, so each WoW64 thread loads an LDT selector for its TEB, as on Linux, and sets the
+ *    selector back to 0 for the Unix side. The call numbers and the LDT structure are that kernel's; this follows the WoW64
+ *    patch of the RenkuOS Wine port (github.com/rations/renku-wine-port).
+ *  - the wine_compat add-on (a drop-in kernel driver that finds the field by itself),
+ *  - THREAD_SET_FS_BASE of a locally patched kernel. */
 # include <fcntl.h>
 # include <pthread.h>
 # include <Drivers.h>
-# define THREAD_SET_FS_BASE                   2
+# define HAIKU_PATCHED_SET_FS_BASE            2   /* the locally patched kernel's */
+# define HAIKU_THREAD_SET_LDT_ENTRY           2   /* the calls of a kernel with support of its own */
+# define HAIKU_THREAD_SET_FS_BASE             3
+# define HAIKU_THREAD_GET_FS_BASE             4
+# define HAIKU_LDT_ENTRY_COUNT                8192
+struct haiku_ldt_entry { uint32 index; uint32 descriptor[2]; };
 # define WINE_COMPAT_SET_THREAD_FS_BASE       (B_DEVICE_OP_CODES_END + 4)
 # define WINE_COMPAT_STATUS                   (B_DEVICE_OP_CODES_END + 1)
 # define WINE_COMPAT_PROBE                    (B_DEVICE_OP_CODES_END + 5)
@@ -105,14 +115,23 @@ extern status_t _kern_ioctl(int fd, uint32 op, void *buffer, size_t length);
 struct wine_compat_probe { uint32 samples, candidates; int32 offset; };
 struct wine_compat_status { uint32 version, patched; int32 calls, compat_frames; };
 static int haiku_fs_no_hook;   /* the add-on is there but could not install its signal hook on this kernel */
-static int haiku_fs_mode;      /* 0: none, 1: kernel call, 2: wine_compat add-on */
+static int haiku_fs_mode;      /* 0: none, 1: patched kernel's call, 2: wine_compat add-on, 3: the kernel's LDT support */
+static int haiku_fs_no_ldt;    /* the kernel keeps FS per thread but has no LDT: too old, and the add-on must not be used */
 static int haiku_fs_fd = -1;
 
-/* called from the dispatchers with %fs pointing at either TEB: no errno, no TLS, nothing that reads %fs */
+/* called from the dispatchers with %fs pointing at either TEB: no errno, no TLS, nothing that reads %fs. With the kernel's
+ * own support (mode 3) it is only ever called to get the Unix side's thread storage back, which selector 0 gives. */
 void __attribute__((used)) haiku_set_fs_base( void *base )
 {
     uint64 value = (uint64)base;
-    if (haiku_fs_mode == 1) _kern_generic_syscall( THREAD_SYSCALLS, THREAD_SET_FS_BASE, &value, sizeof(value) );
+    if (haiku_fs_mode == 3)
+    {
+        unsigned short sel;
+        __asm__ volatile( "movw %%fs,%0" : "=r" (sel) );
+        value = 0;  /* the thread's own storage; this also loads selector 0 */
+        if (sel) _kern_generic_syscall( THREAD_SYSCALLS, HAIKU_THREAD_SET_FS_BASE, &value, sizeof(value) );
+    }
+    else if (haiku_fs_mode == 1) _kern_generic_syscall( THREAD_SYSCALLS, HAIKU_PATCHED_SET_FS_BASE, &value, sizeof(value) );
     else if (haiku_fs_mode == 2) _kern_ioctl( haiku_fs_fd, WINE_COMPAT_SET_THREAD_FS_BASE, &value, sizeof(value) );
 }
 
@@ -136,8 +155,23 @@ static int haiku_init_fs_base(void)
     struct wine_compat_probe probe = { 0 };
     uint64 native;
     pthread_t thread;
-    int fd = open( "/dev/misc/wine_compat", O_RDWR | O_CLOEXEC );
+    int fd;
 
+    /* the kernel's own support comes first: the add-on must not be opened on such a kernel */
+    if (!_kern_generic_syscall( THREAD_SYSCALLS, HAIKU_THREAD_GET_FS_BASE, &native, sizeof(native) ))
+    {
+        struct haiku_ldt_entry empty = { HAIKU_LDT_ENTRY_COUNT - 1, { 0, 0 } };  /* clears an entry nothing uses */
+
+        if (_kern_generic_syscall( THREAD_SYSCALLS, HAIKU_THREAD_SET_LDT_ENTRY, &empty, sizeof(empty) ))
+        {
+            haiku_fs_no_ldt = 1;
+            return 0;
+        }
+        haiku_fs_mode = 3;
+        return 1;
+    }
+
+    fd = open( "/dev/misc/wine_compat", O_RDWR | O_CLOEXEC );
     if (fd >= 0)
     {
         haiku_fs_fd = fd;
@@ -165,7 +199,7 @@ static int haiku_init_fs_base(void)
         haiku_fs_fd = -1;
     }
     __asm__( "movq %%fs:0,%0" : "=r" (native) );
-    if (!_kern_generic_syscall( THREAD_SYSCALLS, THREAD_SET_FS_BASE, &native, sizeof(native) ))
+    if (!_kern_generic_syscall( THREAD_SYSCALLS, HAIKU_PATCHED_SET_FS_BASE, &native, sizeof(native) ))
     {
         haiku_fs_mode = 1;
         return 1;
@@ -1043,7 +1077,7 @@ static void save_context( struct thread_data *data, struct xcontext *xcontext,
     context->EFlags = EFL_sig(sigcontext);
 #else
     context->SegCs  = CS_sig(sigcontext);
-    context->SegFs  = 0;
+    context->SegFs  = amd64_thread_data( data )->fs;  /* 0 unless the kernel's LDT support is used */
     /* the flags are not written back (see set_sigcontext), but wow64cpu pops them from the 32-bit context into an iretq: left
      * as the stack happened to be they sometimes had NT set, the iretq faulted and each fault nested one more exception on the
      * 64-bit stack until the thread died of "stack overflow" (an exception in 32-bit code every few thousand times) */
@@ -1903,7 +1937,7 @@ __ASM_GLOBAL_FUNC( call_user_mode_callback,
                    "movq %rdi,%rsp\n\t"        /* user_rsp */
                    "movq 0x98(%r14),%rbp\n\t"  /* prev_frame->rbp */
                    "ldmxcsr 0xd8(%r14)\n\t"    /* prev_frame->xsave.MxCsr */
-#if defined(__linux__) || defined(__FreeBSD__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__HAIKU__)
                    "movb $1,0x340(%r13)\n\t"   /* amd64_thread_data()->syscall_dispatch */
                    "movw 0x338(%r13),%ax\n"    /* amd64_thread_data()->fs */
                    "testw %ax,%ax\n\t"
@@ -3068,6 +3102,18 @@ void ldt_set_entry( WORD sel, LDT_ENTRY entry )
         perror("i386_set_ldt");
         exit(1);
     }
+#elif defined(__HAIKU__)
+    struct haiku_ldt_entry haiku_entry = { sel >> 3, { 0, 0 } };
+
+    if (haiku_fs_mode != 3)
+    {
+        fprintf( stderr, "No LDT support in this Haiku kernel\n" );
+        exit(1);
+    }
+    /* (the kernel takes only 32-bit data segments, and empty entries: a program asking for another kind gets none) */
+    memcpy( haiku_entry.descriptor, &entry, sizeof(haiku_entry.descriptor) );
+    if (_kern_generic_syscall( THREAD_SYSCALLS, HAIKU_THREAD_SET_LDT_ENTRY, &haiku_entry, sizeof(haiku_entry) ))
+        ERR( "the kernel refused LDT entry %04x\n", sel );
 #else
     fprintf( stderr, "No LDT support on this platform\n" );
     exit(1);
@@ -3113,7 +3159,12 @@ NTSTATUS signal_alloc_thread( TEB *teb )
     if (wow_teb)
     {
 #ifdef __HAIKU__
-        thread_data->fs = 0;    /* %fs is never loaded here: the kernel keeps its base (see haiku_set_fs_base) */
+        thread_data->fs = 0;    /* without the kernel's LDT support %fs is never loaded here (see haiku_set_fs_base) */
+        if (haiku_fs_mode == 3)
+        {
+            thread_data->fs = ldt_alloc_entry( ldt_make_fs32_entry( wow_teb ));
+            if (!thread_data->fs) return STATUS_TOO_MANY_THREADS;
+        }
 #else
         if (!fs32_sel)
         {
@@ -3135,9 +3186,7 @@ void signal_free_thread( TEB *teb )
 {
     struct amd64_thread_data *thread_data = (struct amd64_thread_data *)&teb->GdiTebBatch;
 
-#ifndef __HAIKU__
-    if (teb->WowTebOffset && !fs32_sel) ldt_free_entry( thread_data->fs );
-#endif
+    if (teb->WowTebOffset && !fs32_sel && thread_data->fs) ldt_free_entry( thread_data->fs );
 }
 
 
@@ -3225,11 +3274,14 @@ void signal_init_process( TEB *teb )
         cs32_sel = 0x1b;  /* USER32_CODE_SELECTOR */
         if (!haiku_init_fs_base())
         {
-            if (haiku_fs_no_hook)
+            if (haiku_fs_no_ldt)
+                fprintf( stderr, "wine: this kernel has no local descriptor table for 32-bit code yet, so 32-bit programs "
+                         "are disabled (update the system)\n" );
+            else if (haiku_fs_no_hook)
                 fprintf( stderr, "wine: the wine_compat add-on is loaded but does not support this kernel (it could not "
                          "install its signal hook), so 32-bit programs are disabled\n" );
             else
-                fprintf( stderr, "wine: 32-bit programs need the wine_compat kernel add-on (or a kernel with THREAD_SET_FS_BASE)\n" );
+                fprintf( stderr, "wine: 32-bit programs need the wine_compat kernel add-on (or a kernel with support of its own, such as a current RenkuOS)\n" );
             exit( 1 );
         }
 #endif
@@ -3325,7 +3377,8 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
     if (haiku_fs_mode && get_wow_teb( teb ))
     {
         __asm__( "movq %%fs:0,%0" : "=r" (thread_data->pthread_teb) );  /* Haiku's thread storage points at itself */
-        thread_data->wow_fs_base = get_wow_teb( teb );
+        /* (with the kernel's LDT support the dispatchers load the thread's selector instead) */
+        if (haiku_fs_mode != 3) thread_data->wow_fs_base = get_wow_teb( teb );
     }
 #else
 # error Please define setting %gs for your architecture
@@ -3618,7 +3671,7 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
                    __ASM_CFI(".cfi_remember_state\n\t")
                    __ASM_CFI_CFA_IS_AT2(rcx, 0xa8, 0x01) /* frame->syscall_cfa */
                    "leaq 0x70(%rcx),%rsp\n\t"      /* %rsp > frame means no longer inside syscall */
-#if defined(__linux__) || defined(__FreeBSD__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__HAIKU__)
                    "movb $1,0x340(%r13)\n\t"       /* amd64_thread_data()->syscall_dispatch */
                    "movw 0x338(%r13),%dx\n"        /* amd64_thread_data()->fs */
                    "testw %dx,%dx\n\t"
@@ -3927,7 +3980,7 @@ __ASM_GLOBAL_FUNC( __wine_unix_call_dispatcher,
                    /* switch to user stack */
                    "movq 0x88(%rcx),%rsp\n\t"
                    __ASM_CFI(".cfi_restore_state\n\t")
-#if defined(__linux__) || defined(__FreeBSD__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__HAIKU__)
                    "movb $1,0x340(%r13)\n\t"       /* amd64_thread_data()->syscall_dispatch */
                    "movw 0x338(%r13),%dx\n"        /* amd64_thread_data()->fs */
                    "testw %dx,%dx\n\t"
