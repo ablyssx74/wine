@@ -471,6 +471,40 @@ static void set_icon_image(struct tray_icon *icon, HICON handle)
     if (info.hbmMask) NtGdiDeleteObjectApp(info.hbmMask);
 }
 
+/* UTF-8 of a counted string, on one line; empty for what does not fit */
+static void line_text(const UNICODE_STRING *string, char *out, unsigned int size)
+{
+    DWORD length = 0, i;
+
+    if (string->Buffer && !RtlUnicodeToUTF8N(out, size - 1, &length, string->Buffer, string->Length) && length < size)
+        for (i = 0; i < length; i++) { if (out[i] == '\n' || out[i] == '\r' || out[i] == '\t') out[i] = ' '; }
+    else length = 0;
+    out[length] = 0;
+}
+
+/* Writes ~/config/cache/wine-icons/<team>.launch, once: what this team runs, for a dock to start it again (the command line
+ * the system keeps for a team is cut off long before it says which Windows program it is). */
+static void save_launch_info(const char *folder)
+{
+    static BOOL saved;
+    RTL_USER_PROCESS_PARAMETERS *params = NtCurrentTeb()->Peb->ProcessParameters;
+    const char *prefix = getenv("WINEPREFIX");
+    char path[1088], temporary[1100], image[2048], command[8192], cwd[2048];
+    FILE *file;
+
+    if (saved) return;
+    line_text(&params->ImagePathName, image, sizeof(image));
+    line_text(&params->CommandLine, command, sizeof(command));
+    line_text(&params->CurrentDirectory.DosPath, cwd, sizeof(cwd));
+    if (!image[0]) return;
+    snprintf(path, sizeof(path), "%s/%d.launch", folder, (int)getpid());
+    snprintf(temporary, sizeof(temporary), "%s.new", path);
+    if (!(file = fopen(temporary, "w"))) return;
+    fprintf(file, "prefix\t%s\nimage\t%s\ncommand\t%s\ncwd\t%s\n", prefix ? prefix : "", image, command, cwd);
+    if (!fclose(file) && !rename(temporary, path)) saved = TRUE;
+    else unlink(temporary);
+}
+
 /* Saves the icon of a program's window as ~/config/cache/wine-icons/<team>.wicn ("WICN", width, height, straight pixels),
  * for a dock to show instead of Wine's icon: every Windows program is a team of Wine's one program file. */
 void wayland_haiku_save_icon(const ICONINFO *info)
@@ -484,6 +518,9 @@ void wayland_haiku_save_icon(const ICONINFO *info)
     FILE *file;
 
     if (!home) return;
+    snprintf(folder, sizeof(folder), "%s/config/cache/wine-icons", home);
+    mkdir(folder, 0755);
+    save_launch_info(folder);
     /* the large icon in the program's file, else the window's icon */
     if ((large = program_icon(&large_width, &large_height)) && large_width >= 48)
     {
@@ -493,8 +530,6 @@ void wayland_haiku_save_icon(const ICONINFO *info)
     }
     else if (info && (own = icon_pixels(info, &width, &height))) pixels = own;
     else return;
-    snprintf(folder, sizeof(folder), "%s/config/cache/wine-icons", home);
-    mkdir(folder, 0755);
     snprintf(path, sizeof(path), "%s/%d.wicn", folder, (int)getpid());
     snprintf(temporary, sizeof(temporary), "%s.new", path);
     if ((file = fopen(temporary, "wb")))
