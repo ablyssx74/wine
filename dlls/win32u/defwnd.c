@@ -2302,6 +2302,14 @@ static LRESULT handle_nc_button_dbl_click( HWND hwnd, WPARAM wparam, LPARAM lpar
     switch (wparam)  /* Hit test */
     {
     case HTCAPTION:
+#ifdef __HAIKU__
+        /* a double click on a title bar minimizes, as it does on a Haiku window's tab */
+        if (get_window_long( hwnd, GWL_STYLE ) & WS_MINIMIZEBOX)
+        {
+            send_message( hwnd, WM_SYSCOMMAND, SC_MINIMIZE, lparam );
+            break;
+        }
+#endif
         /* stop processing if WS_MAXIMIZEBOX is missing */
         if (get_window_long( hwnd, GWL_STYLE ) & WS_MAXIMIZEBOX)
             send_message( hwnd, WM_SYSCOMMAND,
