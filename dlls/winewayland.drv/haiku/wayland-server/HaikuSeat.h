@@ -78,6 +78,7 @@ private:
 		uint32_t statEvents, statSkipped;
 		bigtime_t statMoveUs, statStart, lastMoveEnd;
 		BPoint lastMoveTo;
+		bool serverMove;	// app_server moves the window of a trackMove
 		int32_t wndWidth, wndHeight;
 		int32_t lastResizeW, lastResizeH;
 		TrackInfo info;

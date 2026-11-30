@@ -8,6 +8,11 @@
 #include "WaylandKeycodes.h"
 #include "XkbKeymap.h"
 #include <SupportDefs.h>
+#include <AppMisc.h>
+#include <AppServerLink.h>
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
 #include <InterfaceDefs.h>
 #include <Application.h>
 #include <Window.h>
@@ -459,6 +464,24 @@ void HaikuSeatGlobal::DismissPopup(HaikuSurface *surface)
 	}
 }
 
+// RenkuOS: app_server can take over the drag of a window that has a title bar of its own, so that it moves like one dragged
+// by its tab (wobbly and see-through, where that is set). Where it can't (Haiku, a RenkuOS without the request), the window
+// is moved here, as it is with WINE_HAIKU_SERVER_MOVE=0.
+static bool BeginServerMove(BWindow *window)
+{
+	static const int32 kBeginWindowDrag = 'RSwd';	// AS_BEGIN_WINDOW_DRAG
+	static bool (*isComposited)() = (bool (*)())dlsym(RTLD_DEFAULT, "is_composited_desktop");
+	const char *setting = getenv("WINE_HAIKU_SERVER_MOVE");
+	if ((setting != NULL && strcmp(setting, "0") == 0) || isComposited == NULL || !isComposited())
+		return false;
+
+	BPrivate::AppServerLink link;
+	link.StartMessage(kBeginWindowDrag);
+	link.Attach<int32>(_get_object_token_(window));
+	int32 status = B_ERROR;
+	return link.FlushWithReply(status) == B_OK && status == B_OK;
+}
+
 void HaikuSeatGlobal::DoTrack(TrackId id, const TrackInfo &info, HaikuSurface *target)
 {
 	if (fTrack.id != trackClient || fOldMouseBtns == 0 || fPointerFocus == NULL) return;
@@ -477,6 +500,7 @@ void HaikuSeatGlobal::DoTrack(TrackId id, const TrackInfo &info, HaikuSurface *t
 			fTrack.statStart = system_time();
 			fTrack.lastMoveEnd = 0;
 			fTrack.lastMoveTo = fTrack.moveStartWin;
+			fTrack.serverMove = BeginServerMove(fTrack.target->View()->Window());
 			break;
 		}
 		case trackResize: {
@@ -674,7 +698,7 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 			msg->FindInt64("when", &when);
 			msg->FindInt32("buttons", (int32*)&btns);
 			uint32 oldBtns = fOldMouseBtns;
-			if (fTrack.id == trackMove && fTrack.haveScreen) {
+			if (fTrack.id == trackMove && fTrack.haveScreen && !fTrack.serverMove) {
 				BPoint target(fTrack.moveStartWin.x + (fTrack.lastScreen.x - fTrack.moveStartScreen.x),
 					fTrack.moveStartWin.y + (fTrack.lastScreen.y - fTrack.moveStartScreen.y));
 				if (target != fTrack.lastMoveTo) fTrack.target->View()->Window()->MoveTo(target);
@@ -755,6 +779,8 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 					break;
 				}
 				case trackMove: {
+					if (fTrack.serverMove)
+						break;
 					BWindow *window = fTrack.target->View()->Window();
 					fTrack.statEvents++;
 					if (fTrack.haveScreen) {

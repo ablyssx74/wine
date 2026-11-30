@@ -128,6 +128,7 @@ shared_library('wayland-server-inproc',
 	name_prefix: '',
 	include_directories: [
 		'/boot/system/develop/headers/private/shared',
+		'/boot/system/develop/headers/private/app',
 		'/boot/system/develop/headers/private/interface',
 		'/boot/system/develop/headers/private/system',
 		'/boot/system/develop/headers/private/system/arch/' + arch,
