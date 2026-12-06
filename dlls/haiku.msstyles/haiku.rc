@@ -165,7 +165,7 @@ BLUE_INI TEXTFILE
 "TextColor = 255 255 255\r\n"
 
 "[Button.Pushbutton(Disabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Checkbox]\r\n"
 "BgType = ImageFile\r\n"
@@ -216,19 +216,19 @@ BLUE_INI TEXTFILE
 "100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 0\r\n"
 
 "[Button.Checkbox(Checkeddisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Checkbox(Uncheckeddisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Checkbox(Mixeddisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Checkbox(ImplicitDisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Checkbox(ExcludedDisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Radiobutton]\r\n"
 "BgType = ImageFile\r\n"
@@ -266,10 +266,10 @@ BLUE_INI TEXTFILE
 "100, 100, 100, 100, 100, 100, 100, 0\r\n"
 
 "[Button.Radiobutton(Checkeddisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Radiobutton(Uncheckeddisabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.Groupbox]\r\n"
 "TextColor = 230 230 230\r\n"
@@ -309,7 +309,7 @@ BLUE_INI TEXTFILE
 "TextColor = 41 121 255\r\n"
 
 "[Button.Commandlink(Disabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Button.CommandlinkGlyph]\r\n"
 "BgType = ImageFile\r\n"
@@ -439,7 +439,7 @@ BLUE_INI TEXTFILE
 "ImageFile = blue_combobox_readonly.bmp\r\n"
 
 "[ComboBox.ReadOnly(Disabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[ComboBox.DropDownButtonRight]\r\n"
 "BgType = ImageFile\r\n"
@@ -494,14 +494,14 @@ BLUE_INI TEXTFILE
 "MinDpi7 = 384\r\n"
 
 "[ComboBox.CueBanner]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[ComboBox.DropDownItem(Normal)]\r\n"
 "FillColor = 255 255 255\r\n"
 "TextColor = 230 230 230\r\n"
 
 "[ComboBox.DropDownItem(HighLighted)]\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 "TextColor = 255 255 255\r\n"
 
 "\r\n; Edit\r\n"
@@ -513,7 +513,7 @@ BLUE_INI TEXTFILE
 
 "[Edit.Edittext(Disabled)]\r\n"
 "FillColor = 245 245 245\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Edit.Edittext(ReadOnly)]\r\n"
 "FillColor = 245 245 245\r\n"
@@ -910,7 +910,7 @@ BLUE_INI TEXTFILE
 "[Explorer::ListView]\r\n"
 "BgType = BorderFill\r\n"
 "BorderSize = 1\r\n"
-"FillColor = 255 255 255\r\n"
+"FillColor = 0 0 0\r\n"
 "BorderColor = 174 174 174\r\n"
 
 "[Explorer::ListView.ListItem(Hot)]\r\n"
@@ -923,7 +923,7 @@ BLUE_INI TEXTFILE
 "[Explorer::ListView.ListItem(Selected)]\r\n"
 "BgType = ImageFile\r\n"
 "SizingType = Stretch\r\n"
-"TextColor = 230 230 230\r\n"
+"TextColor = 255 255 255\r\n"
 "SizingMargins = 3, 3, 3, 3\r\n"
 "ContentMargins = 1, 1, 1, 1\r\n"
 "ImageFile = blue_explorer_listview_item_selected.bmp\r\n"
@@ -1127,19 +1127,19 @@ BLUE_INI TEXTFILE
 "ImageFile = blue_menu_bar_item.bmp\r\n"
 
 "[Menu.BarItem(Hot)]\r\n"
-"TextColor = 230 230 230\r\n"
+"TextColor = 255 255 255\r\n"
 
 "[Menu.BarItem(Pushed)]\r\n"
-"TextColor = 230 230 230\r\n"
+"TextColor = 255 255 255\r\n"
 
 "[Menu.BarItem(Disabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Menu.BarItem(DisabledHot)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Menu.BarItem(DisabledPushed)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Menu.PopupBackground]\r\n"
 "BgType = ImageFile\r\n"
@@ -1208,10 +1208,10 @@ BLUE_INI TEXTFILE
 "TextColor = 255 255 255\r\n"
 
 "[Menu.PopupItem(Disabled)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Menu.PopupItem(DisabledHot)]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Menu.PopupSeparator]\r\n"
 "BgType = ImageFile\r\n"
@@ -1406,32 +1406,32 @@ BLUE_INI TEXTFILE
 "ProgressSpaceSize = 0\r\n"
 "BgType = BorderFill\r\n"
 "FillType = Solid\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 "BorderSize = 1\r\n"
-"BorderColor = 174 174 174\r\n"
+"BorderColor = 33 33 33\r\n"
 
 "[Progress.Bar]\r\n"
 "MinSize = 10, 10\r\n"
-"FillColor = 255 255 255\r\n"
+"FillColor = 41 41 41\r\n"
 
 "[Progress.BarVert]\r\n"
-"FillColor = 255 255 255\r\n"
+"FillColor = 41 41 41\r\n"
 
 "[Progress.Chunk]\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 
 "[Progress.ChunkVert]\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 
 "[Progress.Fill]\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 
 "[Progress.FillVert]\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 48 150 250\r\n"
+"FillColor = 50 150 255\r\n"
 
 "[Progress.Fill(Error)]\r\n"
 "BorderSize = 0\r\n"
@@ -1903,7 +1903,7 @@ BLUE_INI TEXTFILE
 "[Tab]\r\n"
 "BgType = BorderFill\r\n"
 "FillType = Solid\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "BorderSize = 0\r\n"
 
 "[Tab.Pane]\r\n"
@@ -2258,7 +2258,7 @@ BLUE_INI TEXTFILE
 "[Toolbar]\r\n"
 "BgType = BorderFill\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2283,7 +2283,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2303,7 +2303,7 @@ BLUE_INI TEXTFILE
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2323,7 +2323,7 @@ BLUE_INI TEXTFILE
 "SizingType = Tile\r\n"
 "Transparent = True\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2345,7 +2345,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2366,7 +2366,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "Transparent = True\r\n"
 "GlyphOnly = True\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 0, 0, 1, 0\r\n"
 "ImageFile = blue_toolbar_dropdown_button_glyph_7px.bmp\r\n"
@@ -2399,7 +2399,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 4, 2, 4, 4\r\n"
 "TransitionDurations = 8, "
@@ -2423,7 +2423,7 @@ BLUE_INI TEXTFILE
 "GlyphType = ImageGlyph\r\n"
 "ImageSelectType = Dpi\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 51 51 51\r\n"
+"FillColor = 55 55 55\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 0, 0, 1, 0\r\n"
 "ImageFile1 = blue_toolbar_buttons_split_dropdown_glyph_7px.bmp\r\n"
@@ -2599,14 +2599,14 @@ BLUE_INI TEXTFILE
 "ImageCount = 1\r\n"
 "AlphaThreshold = 128\r\n"
 "Transparent = True\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 "SizingMargins = 4, 4, 4, 4\r\n"
 "ContentMargins = 4, 4, 1, 1\r\n"
 "Font = Tahoma, -12\r\n"
 "ImageFile = blue_tooltip_standard.bmp\r\n"
 
 "[Tooltip.StandardTitle]\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 "Font = Tahoma, -12, bold\r\n"
 
 "[Tooltip.Ballon]\r\n"
@@ -2750,7 +2750,7 @@ BLUE_INI TEXTFILE
 
 "[Explorer::TreeView.TreeItem(Disabled)]\r\n"
 "BgType = None\r\n"
-"TextColor = 140 140 140\r\n"
+"TextColor = 142 142 142\r\n"
 
 "[Explorer::TreeView.TreeItem(SelectedNotFocus)]\r\n"
 "BgType = ImageFile\r\n"
@@ -3503,30 +3503,30 @@ BLUE_LISTVIEW_GROUP_HEADER_OPEN_SELECTED_HOT_BMP BITMAP "../aero.msstyles/blue_l
 BLUE_LISTVIEW_GROUP_HEADER_OPEN_SELECTED_NOT_FOCUSED_HOT_BMP BITMAP "../aero.msstyles/blue_listview_group_header_open_selected_not_focused_hot.bmp"
 
 /* Explorer::ListView */
-/* @makedep: ../aero.msstyles/blue_explorer_listview_item_hot.bmp */
-BLUE_EXPLORER_LISTVIEW_ITEM_HOT_BMP BITMAP "../aero.msstyles/blue_explorer_listview_item_hot.bmp"
+/* @makedep: blue_explorer_listview_item_hot.bmp */
+BLUE_EXPLORER_LISTVIEW_ITEM_HOT_BMP BITMAP "blue_explorer_listview_item_hot.bmp"
 
-/* @makedep: ../aero.msstyles/blue_explorer_listview_item_hot_selected.bmp */
-BLUE_EXPLORER_LISTVIEW_ITEM_HOT_SELECTED_BMP BITMAP "../aero.msstyles/blue_explorer_listview_item_hot_selected.bmp"
+/* @makedep: blue_explorer_listview_item_hot_selected.bmp */
+BLUE_EXPLORER_LISTVIEW_ITEM_HOT_SELECTED_BMP BITMAP "blue_explorer_listview_item_hot_selected.bmp"
 
-/* @makedep: ../aero.msstyles/blue_explorer_listview_item_selected.bmp */
-BLUE_EXPLORER_LISTVIEW_ITEM_SELECTED_BMP BITMAP "../aero.msstyles/blue_explorer_listview_item_selected.bmp"
+/* @makedep: blue_explorer_listview_item_selected.bmp */
+BLUE_EXPLORER_LISTVIEW_ITEM_SELECTED_BMP BITMAP "blue_explorer_listview_item_selected.bmp"
 
-/* @makedep: ../aero.msstyles/blue_explorer_listview_item_selected_not_focus.bmp */
-BLUE_EXPLORER_LISTVIEW_ITEM_SELECTED_NOT_FOCUS_BMP BITMAP "../aero.msstyles/blue_explorer_listview_item_selected_not_focus.bmp"
+/* @makedep: blue_explorer_listview_item_selected_not_focus.bmp */
+BLUE_EXPLORER_LISTVIEW_ITEM_SELECTED_NOT_FOCUS_BMP BITMAP "blue_explorer_listview_item_selected_not_focus.bmp"
 
 /* Menu */
-/* @makedep: ../aero.msstyles/blue_menu_bar_background.bmp */
-BLUE_MENU_BAR_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_menu_bar_background.bmp"
+/* @makedep: blue_menu_bar_background.bmp */
+BLUE_MENU_BAR_BACKGROUND_BMP BITMAP "blue_menu_bar_background.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_bar_item.bmp */
-BLUE_MENU_BAR_ITEM_BMP BITMAP "../aero.msstyles/blue_menu_bar_item.bmp"
+/* @makedep: blue_menu_bar_item.bmp */
+BLUE_MENU_BAR_ITEM_BMP BITMAP "blue_menu_bar_item.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_background.bmp */
-BLUE_MENU_POPUP_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_menu_popup_background.bmp"
+/* @makedep: blue_menu_popup_background.bmp */
+BLUE_MENU_POPUP_BACKGROUND_BMP BITMAP "blue_menu_popup_background.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_borders.bmp */
-BLUE_MENU_POPUP_BORDERS_BMP BITMAP "../aero.msstyles/blue_menu_popup_borders.bmp"
+/* @makedep: blue_menu_popup_borders.bmp */
+BLUE_MENU_POPUP_BORDERS_BMP BITMAP "blue_menu_popup_borders.bmp"
 
 /* @makedep: ../aero.msstyles/blue_menu_popup_check_16px.bmp */
 BLUE_MENU_POPUP_CHECK_16PX_BMP BITMAP "../aero.msstyles/blue_menu_popup_check_16px.bmp"
@@ -3549,17 +3549,17 @@ BLUE_MENU_POPUP_CHECK_48PX_BMP BITMAP "../aero.msstyles/blue_menu_popup_check_48
 /* @makedep: ../aero.msstyles/blue_menu_popup_check_64px.bmp */
 BLUE_MENU_POPUP_CHECK_64PX_BMP BITMAP "../aero.msstyles/blue_menu_popup_check_64px.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_check_background.bmp */
-BLUE_MENU_POPUP_CHECK_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_menu_popup_check_background.bmp"
+/* @makedep: blue_menu_popup_check_background.bmp */
+BLUE_MENU_POPUP_CHECK_BACKGROUND_BMP BITMAP "blue_menu_popup_check_background.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_gutter.bmp */
-BLUE_MENU_POPUP_GUTTER_BMP BITMAP "../aero.msstyles/blue_menu_popup_gutter.bmp"
+/* @makedep: blue_menu_popup_gutter.bmp */
+BLUE_MENU_POPUP_GUTTER_BMP BITMAP "blue_menu_popup_gutter.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_item.bmp */
-BLUE_MENU_POPUP_ITEM_BMP BITMAP "../aero.msstyles/blue_menu_popup_item.bmp"
+/* @makedep: blue_menu_popup_item.bmp */
+BLUE_MENU_POPUP_ITEM_BMP BITMAP "blue_menu_popup_item.bmp"
 
-/* @makedep: ../aero.msstyles/blue_menu_popup_separator.bmp */
-BLUE_MENU_POPUP_SEPARATOR_BMP BITMAP "../aero.msstyles/blue_menu_popup_separator.bmp"
+/* @makedep: blue_menu_popup_separator.bmp */
+BLUE_MENU_POPUP_SEPARATOR_BMP BITMAP "blue_menu_popup_separator.bmp"
 
 /* @makedep: ../aero.msstyles/blue_menu_popup_submenu_9px.bmp */
 BLUE_MENU_POPUP_SUBMENU_9PX_BMP BITMAP "../aero.msstyles/blue_menu_popup_submenu_9px.bmp"

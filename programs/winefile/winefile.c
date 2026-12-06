@@ -2674,13 +2674,13 @@ static void draw_item(Pane* pane, LPDRAWITEMSTRUCT dis, Entry* entry, int calcWi
 		if (attrs & FILE_ATTRIBUTE_COMPRESSED)
 			textcolor = COLOR_COMPRESSED;
 		else
-			textcolor = RGB(0,0,0);
+			textcolor = GetSysColor(COLOR_WINDOWTEXT);
 
 		if (dis->itemState & ODS_FOCUS) {
-			textcolor = RGB(255,255,255);
-			bkcolor = COLOR_SELECTION;
+			textcolor = GetSysColor(COLOR_HIGHLIGHTTEXT);
+			bkcolor = GetSysColor(COLOR_HIGHLIGHT);
 		} else {
-			bkcolor = RGB(255,255,255);
+			bkcolor = GetSysColor(COLOR_WINDOW);
 		}
 
 		hbrush = CreateSolidBrush(bkcolor);
@@ -3827,7 +3827,7 @@ static void InitInstance(HINSTANCE hinstance)
 	wcFrame.hInstance     = hinstance;
 	wcFrame.hIcon         = LoadIconW(hinstance, MAKEINTRESOURCEW(IDI_WINEFILE));
 	wcFrame.hCursor       = LoadCursorW(0, (LPCWSTR)IDC_ARROW);
-	wcFrame.hbrBackground = 0;
+	wcFrame.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
 	wcFrame.lpszMenuName  = 0;
 	wcFrame.lpszClassName = L"WFS_Frame";
 	wcFrame.hIconSm       = LoadImageW(hinstance, MAKEINTRESOURCEW(IDI_WINEFILE), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);

@@ -72,7 +72,13 @@ int main(int argc, char** argv)
 		rgb_color t = ui_color(B_CONTROL_TEXT_COLOR), b = ui_color(B_PANEL_BACKGROUND_COLOR);
 		rgb_color w = ui_color(B_DOCUMENT_BACKGROUND_COLOR), wt = ui_color(B_DOCUMENT_TEXT_COLOR);
 		rgb_color sel = ui_color(B_CONTROL_HIGHLIGHT_COLOR);
+		rgb_color sb = ui_color(B_STATUS_BAR_COLOR), mb = ui_color(B_MENU_BACKGROUND_COLOR), mt = ui_color(B_MENU_ITEM_TEXT_COLOR);
+		rgb_color ms = ui_color(B_MENU_SELECTED_BACKGROUND_COLOR), mst = ui_color(B_MENU_SELECTED_ITEM_TEXT_COLOR);
+		rgb_color ls = ui_color(B_LIST_SELECTED_BACKGROUND_COLOR), lst = ui_color(B_LIST_SELECTED_ITEM_TEXT_COLOR);
 		FILE* f = fopen((gOut + "/colors.txt").c_str(), "w");
+		fprintf(f, "statusbar %d %d %d\nmenubg %d %d %d\nmenutext %d %d %d\nmenusel %d %d %d\nmenuseltext %d %d %d\nlistsel %d %d %d\nlistseltext %d %d %d\n",
+			sb.red, sb.green, sb.blue, mb.red, mb.green, mb.blue, mt.red, mt.green, mt.blue, ms.red, ms.green, ms.blue,
+			mst.red, mst.green, mst.blue, ls.red, ls.green, ls.blue, lst.red, lst.green, lst.blue);
 		fprintf(f, "text %d %d %d\npanel %d %d %d\ndoc %d %d %d\ndoctext %d %d %d\nsel %d %d %d\n", t.red, t.green, t.blue, b.red, b.green, b.blue, w.red, w.green, w.blue, wt.red, wt.green, wt.blue, sel.red, sel.green, sel.blue);
 		fclose(f);
 	}
@@ -227,5 +233,48 @@ int main(int argc, char** argv)
 		BRect upd = r;
 		be_control_look->DrawButtonBackground(v, r, upd, s == 1 ? Tint(gBase, 0.94f) : gBase, flags);
 	});
+
+	// menus
+	rgb_color menuBg = ui_color(B_MENU_BACKGROUND_COLOR), menuSel = ui_color(B_MENU_SELECTED_BACKGROUND_COLOR);
+	rgb_color listSel = ui_color(B_LIST_SELECTED_BACKGROUND_COLOR);
+	Render("blue_menu_bar_background", 3, 25, 2, false, [&](BView* v, BRect r, int) { v->SetHighColor(menuBg); v->FillRect(r); });
+	// bar item (9x9 x6: normal, hot, pushed, disabled, disabled+hot, disabled+pushed)
+	Render("blue_menu_bar_item", 9, 9, 6, true, [&](BView* v, BRect r, int s) {
+		if (s == 0 || s == 3) return;
+		v->SetHighColor(s >= 3 ? Tint(menuBg, B_DARKEN_1_TINT) : menuSel);
+		v->FillRect(r);
+	});
+	Render("blue_menu_popup_background", 1, 1, 1, false, [&](BView* v, BRect r, int) { v->SetHighColor(menuBg); v->FillRect(r); });
+	Render("blue_menu_popup_gutter", 3, 1, 1, false, [&](BView* v, BRect r, int) { v->SetHighColor(menuBg); v->FillRect(r); });
+	Render("blue_menu_popup_borders", 3, 3, 1, false, [&](BView* v, BRect r, int) {
+		v->SetHighColor(menuBg); v->FillRect(r);
+		v->SetHighColor(Tint(menuBg, B_DARKEN_3_TINT)); v->StrokeRect(r);
+	});
+	Render("blue_menu_popup_separator", 1, 5, 1, true, [&](BView* v, BRect r, int) {
+		v->SetHighColor(Tint(menuBg, B_DARKEN_2_TINT)); v->StrokeLine(BPoint(r.left, r.top + 2), BPoint(r.right, r.top + 2));
+	});
+	// popup item (7x7 x4: normal, hot, disabled, disabled+hot)
+	Render("blue_menu_popup_item", 7, 7, 4, true, [&](BView* v, BRect r, int s) {
+		if (s == 0 || s == 2) return;
+		v->SetHighColor(s == 1 ? menuSel : Tint(menuBg, B_DARKEN_1_TINT)); v->FillRect(r);
+	});
+	// check mark background (7x7 x3)
+	Render("blue_menu_popup_check_background", 7, 7, 3, true, [&](BView* v, BRect r, int s) {
+		if (s == 0) return;
+		v->SetHighColor(Tint(menuBg, B_DARKEN_2_TINT)); v->StrokeRect(r);
+	});
+
+	// explorer style list items (7x7): hot, selected, selected without focus, hot+selected
+	auto listItem = [&](rgb_color c, uint8 alpha) {
+		return [=](BView* v, BRect r, int) {
+			rgb_color col = c;
+			col.alpha = alpha;
+			v->SetHighColor(col); v->FillRect(r);
+		};
+	};
+	Render("blue_explorer_listview_item_hot", 7, 7, 1, true, listItem(Tint(gBase, 1.2f), 140));
+	Render("blue_explorer_listview_item_selected", 7, 7, 1, true, listItem(listSel, 255));
+	Render("blue_explorer_listview_item_selected_not_focus", 7, 7, 1, true, listItem(Tint(listSel, 1.25f), 200));
+	Render("blue_explorer_listview_item_hot_selected", 7, 7, 1, true, listItem(Tint(listSel, 0.9f), 255));
 	return 0;
 }

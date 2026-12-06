@@ -53,6 +53,24 @@ def textcolor(m):
     return 'TextColor = %d %d %d' % n
 rc = re.sub(r'TextColor = (\d+ \d+ \d+)', textcolor, rc)
 rc = rc.replace('"FillColor = 255 255 255\\r\\n"\n"BorderSize = 0', '"FillColor = %d %d %d\\r\\n"\n"BorderSize = 0' % panel, 1)
+def sect(rc, name, old, new):
+    i = rc.index('"[%s]' % name)
+    j = rc.index(old, i)
+    return rc[:j] + new + rc[j + len(old):]
+C = lambda k: 'Color = %d %d %d' % col[k]
+if 'statusbar' in col:
+    rc = rc.replace('FillColor = 48 150 250', 'FillColor = %d %d %d' % col['statusbar'])
+    barbg = tuple(int(v * 0.75) for v in panel)
+    for n in ('Progress.Bar', 'Progress.BarVert'): rc = sect(rc, n, 'FillColor = 255 255 255', 'FillColor = %d %d %d' % barbg)
+    rc = sect(rc, 'Progress', 'BorderColor = 174 174 174', 'BorderColor = %d %d %d' % tuple(int(v * 0.6) for v in panel))
+    ms, mst, ls, lst = col['menuseltext'], col['menuseltext'], col['listsel'], col['listseltext']
+    for n in ('Menu.BarItem(Hot)', 'Menu.BarItem(Pushed)', 'Menu.PopupItem(Hot)'):
+        i = rc.index('"[%s]' % n); j = rc.index('TextColor = ', i); k = rc.index('\\r', j)
+        rc = rc[:j] + 'TextColor = %d %d %d' % col['menuseltext'] + rc[k:]
+    for n in ('Explorer::ListView.ListItem(Selected)',):
+        i = rc.index('"[%s]' % n); j = rc.index('TextColor = ', i); k = rc.index('\\r', j)
+        rc = rc[:j] + 'TextColor = %d %d %d' % col['listseltext'] + rc[k:]
+    rc = sect(rc, 'Explorer::ListView', 'FillColor = 255 255 255', 'FillColor = %d %d %d' % col['doc'])
 rc = rc.replace('FillColor = 244 244 244', 'FillColor = %d %d %d' % panel)
 rc = rc.replace('DisplayName = Aero', 'DisplayName = Haiku').replace('ToolTip = Aero Visual Style', 'ToolTip = Haiku Visual Style')
 rc = rc.replace('Aero theme definition', 'Haiku theme definition (the Aero one with the controls drawn by Haiku)')
