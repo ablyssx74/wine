@@ -42,6 +42,7 @@
 #include "alpha-modifier-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "color-management-v1-client-protocol.h"
+#include "server-decoration-client-protocol.h"
 
 #include "windef.h"
 #include "winbase.h"
@@ -60,6 +61,8 @@
  */
 
 extern char *process_name;
+/* the NativeTitleBar setting of the program: its windows with a title bar get the title bar and frame of the system */
+extern BOOL wayland_native_titlebar;
 extern struct wayland process_wayland;
 
 /**********************************************************************
@@ -190,6 +193,7 @@ struct wayland
     struct wp_pointer_warp_v1 *wp_pointer_warp_v1;
     struct wp_alpha_modifier_v1 *wp_alpha_modifier_v1;
     struct wp_color_manager_v1 *wp_color_manager_v1;
+    struct org_kde_kwin_server_decoration_manager *server_decoration_manager;
     struct wayland_seat seat;
     struct wayland_keyboard keyboard;
     struct wayland_pointer pointer;
@@ -300,6 +304,9 @@ struct wayland_surface
             struct xdg_surface *xdg_surface;
             struct xdg_toplevel *xdg_toplevel;
             struct xdg_toplevel_icon_v1 *xdg_toplevel_icon;
+            /* the system draws the title bar and frame of the window (Haiku's decorator): NativeTitleBar */
+            struct org_kde_kwin_server_decoration *server_decoration;
+            BOOL native_decor;
         };
         struct
         {
@@ -342,7 +349,9 @@ void wayland_output_use_xdg_extension(struct wayland_output *output);
 extern const struct wp_color_manager_v1_listener color_manager_listener;
 void color_management_init(void);
 
+BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask);
 struct wayland_surface *wayland_surface_create(HWND hwnd);
+void wayland_surface_set_native_decor(struct wayland_surface *surface, BOOL native);
 void wayland_surface_destroy(struct wayland_surface *surface);
 void wayland_surface_make_toplevel(struct wayland_surface *surface);
 void wayland_surface_make_subsurface(struct wayland_surface *surface,

@@ -198,6 +198,11 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
         process_wayland.wl_data_device_manager =
             wl_registry_bind(registry, id, &wl_data_device_manager_interface, 2);
     }
+    else if (strcmp(interface, "org_kde_kwin_server_decoration_manager") == 0)
+    {
+        process_wayland.server_decoration_manager =
+            wl_registry_bind(registry, id, &org_kde_kwin_server_decoration_manager_interface, 1);
+    }
     else if (strcmp(interface, "xdg_toplevel_icon_manager_v1") == 0)
     {
         process_wayland.xdg_toplevel_icon_manager_v1 =
@@ -475,9 +480,76 @@ static void haiku_sync_system_colors(void)
     }
 }
 
+#ifdef __HAIKU__
+/* The value 'name' (a flag: Y, y, T, t or 1 is true) of the key 'path' under HKEY_CURRENT_USER; -1 where there is none. */
+static int haiku_read_flag(HANDLE hkcu, const char *path, const char *name)
+{
+    WCHAR pathW[256], nameW[64];
+    UNICODE_STRING str;
+    OBJECT_ATTRIBUTES attr;
+    KEY_VALUE_PARTIAL_INFORMATION *info;
+    char info_buffer[sizeof(*info) + 64];
+    ULONG size = sizeof(info_buffer), i, len;
+    HANDLE key;
+    int ret = -1;
+
+    for (len = 0; path[len] && len < ARRAY_SIZE(pathW) - 1; len++) pathW[len] = (unsigned char)path[len];
+    str.Buffer = pathW;
+    str.Length = str.MaximumLength = len * sizeof(WCHAR);
+    attr.Length = sizeof(attr);
+    attr.RootDirectory = hkcu;
+    attr.ObjectName = &str;
+    attr.Attributes = 0;
+    attr.SecurityDescriptor = NULL;
+    attr.SecurityQualityOfService = NULL;
+    if (NtOpenKeyEx(&key, KEY_QUERY_VALUE, &attr, 0)) return -1;
+
+    for (i = 0; name[i] && i < ARRAY_SIZE(nameW) - 1; i++) nameW[i] = (unsigned char)name[i];
+    str.Buffer = nameW;
+    str.Length = str.MaximumLength = i * sizeof(WCHAR);
+    info = (KEY_VALUE_PARTIAL_INFORMATION *)info_buffer;
+    if (!NtQueryValueKey(key, &str, KeyValuePartialInformation, info, size, &size) && info->Type == REG_SZ &&
+        info->DataLength >= sizeof(WCHAR))
+    {
+        WCHAR c = ((WCHAR *)info->Data)[0];
+        ret = c == 'y' || c == 'Y' || c == 't' || c == 'T' || c == '1';
+    }
+    NtClose(key);
+    return ret;
+}
+
+/* NativeTitleBar (HKCU\Software\Wine\Wayland Driver, and AppDefaults\<program>\Wayland Driver for one program): the windows of
+ * the program with a title bar get the title bar and the frame of the system. Off when it is not set. The program's own value
+ * counts before the general one. 'Decorated' = N (the key of the X11 driver, which winecfg writes too) keeps it off. */
+static void haiku_read_native_titlebar(void)
+{
+    char path[320];
+    HANDLE hkcu = haiku_open_hkcu();
+    int app = -1, global, decorated = -1;
+
+    if (!hkcu) return;
+    if (process_name)
+    {
+        snprintf(path, sizeof(path), "Software\\Wine\\AppDefaults\\%s\\Wayland Driver", process_name);
+        app = haiku_read_flag(hkcu, path, "NativeTitleBar");
+        snprintf(path, sizeof(path), "Software\\Wine\\AppDefaults\\%s\\X11 Driver", process_name);
+        decorated = haiku_read_flag(hkcu, path, "Decorated");
+    }
+    global = haiku_read_flag(hkcu, "Software\\Wine\\Wayland Driver", "NativeTitleBar");
+    if (decorated < 0) decorated = haiku_read_flag(hkcu, "Software\\Wine\\X11 Driver", "Decorated");
+    NtClose(hkcu);
+    wayland_native_titlebar = (app >= 0 ? app : global > 0) && decorated != 0;
+    TRACE("NativeTitleBar app %d global %d decorated %d: %d\n", app, global, decorated, wayland_native_titlebar);
+}
+#endif
+
 BOOL wayland_process_init(void)
 {
     struct wl_display *wl_display_wrapper;
+
+#ifdef __HAIKU__
+    haiku_read_native_titlebar();
+#endif
 
 #ifdef __HAIKU__
     haiku_preload_wayland_server();

@@ -464,6 +464,31 @@ err:
 }
 
 /**********************************************************************
+ *          wayland_surface_set_native_decor
+ *
+ * Asks the compositor to draw the title bar and frame of a toplevel (the
+ * decorator of the system) or to leave them to the program.
+ */
+void wayland_surface_set_native_decor(struct wayland_surface *surface, BOOL native)
+{
+    native = native && process_wayland.server_decoration_manager;
+    if (surface->role != WAYLAND_SURFACE_ROLE_TOPLEVEL || !surface->xdg_toplevel) return;
+    if (!surface->server_decoration)
+    {
+        if (!native) return;
+        surface->server_decoration =
+            org_kde_kwin_server_decoration_manager_create(process_wayland.server_decoration_manager, surface->wl_surface);
+        if (!surface->server_decoration) return;
+    }
+    else if (surface->native_decor == !!native) return;
+    org_kde_kwin_server_decoration_request_mode(surface->server_decoration,
+        native ? ORG_KDE_KWIN_SERVER_DECORATION_MODE_SERVER : ORG_KDE_KWIN_SERVER_DECORATION_MODE_CLIENT);
+    surface->native_decor = !!native;
+    TRACE("hwnd=%p native decoration %d\n", surface->hwnd, native);
+    wl_display_flush(process_wayland.wl_display);
+}
+
+/**********************************************************************
  *          wayland_surface_make_subsurface
  *
  * Gives the subsurface role to a plain wayland surface.
@@ -542,6 +567,13 @@ void wayland_surface_clear_role(struct wayland_surface *surface)
             xdg_toplevel_icon_v1_destroy(surface->xdg_toplevel_icon);
             surface->xdg_toplevel_icon = NULL;
         }
+
+        if (surface->server_decoration)
+        {
+            org_kde_kwin_server_decoration_release(surface->server_decoration);
+            surface->server_decoration = NULL;
+        }
+        surface->native_decor = FALSE;
 
         if (surface->xdg_toplevel)
         {

@@ -141,6 +141,33 @@ static unsigned long long monotonic_ms(void)
     return (unsigned long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* A window whose title bar and frame the system draws (NativeTitleBar): a window with a title bar, without a layered surface or
+ * the small title bar of a tool window, as the X11 driver decides for its window manager. Only from the styles, since win32u asks
+ * before the window has a surface. */
+static BOOL is_native_decor_style(UINT style, UINT ex_style)
+{
+    if (!wayland_native_titlebar || !process_wayland.server_decoration_manager) return FALSE;
+    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_LAYERED)) return FALSE;
+    if ((style & (WS_CHILD | WS_POPUP)) == WS_CHILD) return FALSE;
+    return (style & WS_CAPTION) == WS_CAPTION;
+}
+
+/***********************************************************************
+ *           WAYLAND_GetWindowStyleMasks
+ *
+ * The styles whose non-client area the system draws: win32u leaves it out of the surface, so the surface holds the client
+ * area (and the menu bar) that the decorator of the system puts its title bar and frame around.
+ */
+BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask)
+{
+    *style_mask = *ex_style_mask = 0;
+    if (!is_native_decor_style(style, ex_style)) return TRUE;
+    if (NtUserGetAncestor(hwnd, GA_PARENT) != NtUserGetDesktopWindow()) return TRUE;
+    *style_mask = WS_CAPTION | WS_THICKFRAME;
+    *ex_style_mask = WS_EX_DLGMODALFRAME;
+    return TRUE;
+}
+
 static void wayland_win_data_get_config(struct wayland_win_data *data,
                                         struct wayland_window_config *conf)
 {
@@ -281,6 +308,13 @@ static BOOL wayland_win_data_create_wayland_surface(struct wayland_win_data *dat
     case WAYLAND_SURFACE_ROLE_SUBSURFACE:
         wayland_surface_make_subsurface(surface, owner_surface);
         break;
+    }
+
+    if (role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
+    {
+        DWORD style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
+        /* a window that covers the screen has no decorator around it */
+        wayland_surface_set_native_decor(surface, is_native_decor_style(style, exstyle) && !data->is_fullscreen);
     }
 
     wayland_win_data_get_config(data, &surface->window);
@@ -644,7 +678,7 @@ static void wayland_configure_window(HWND hwnd)
     state = surface->processing.state;
     /* Ignore size hints if we don't have a state that requires strict
      * size adherence, in order to avoid spurious resizes. */
-    if (state)
+    if (state || surface->native_decor)   /* (the system's decorator resizes a window without a state to say so) */
     {
         width = surface->processing.rect.right - surface->processing.rect.left;
         height = surface->processing.rect.bottom - surface->processing.rect.top;
@@ -731,6 +765,12 @@ static void wayland_configure_window(HWND hwnd)
 
     SetRect(&rect, 0, 0, width, height);
     rect = map_rect_from_surface(surface, rect);
+    /* The compositor's size is that of the surface: the window is larger by the title bar and frame that the system draws. */
+    if (surface->native_decor && width && height)
+    {
+        rect.right += (data->rects.window.right - data->rects.window.left) - (data->rects.visible.right - data->rects.visible.left);
+        rect.bottom += (data->rects.window.bottom - data->rects.window.top) - (data->rects.visible.bottom - data->rects.visible.top);
+    }
     OffsetRect(&rect, data->rects.window.left, data->rects.window.top);
 
     wayland_win_data_release(data);

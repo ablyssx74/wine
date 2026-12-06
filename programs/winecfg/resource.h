@@ -124,6 +124,7 @@
 /* graphics */
 #define IDC_ENABLE_MANAGED              1100
 #define IDC_ENABLE_DECORATED            1101
+#define IDC_ENABLE_NATIVE_TITLEBAR      1195
 #define IDC_FULLSCREEN_GRAB             1102
 
 #define IDC_RES_TRACKBAR                1107

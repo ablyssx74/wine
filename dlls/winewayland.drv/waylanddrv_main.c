@@ -35,6 +35,7 @@
 #include "waylanddrv.h"
 
 char *process_name = NULL;
+BOOL wayland_native_titlebar = FALSE;
 
 static const struct user_driver_funcs waylanddrv_funcs =
 {
@@ -45,6 +46,7 @@ static const struct user_driver_funcs waylanddrv_funcs =
     .pSetIMECompositionRect = WAYLAND_SetIMECompositionRect,
     .pKbdLayerDescriptor = WAYLAND_KbdLayerDescriptor,
     .pReleaseKbdTables = WAYLAND_ReleaseKbdTables,
+    .pGetWindowStyleMasks = WAYLAND_GetWindowStyleMasks,
     .pSetCursor = WAYLAND_SetCursor,
     .pSetCursorPos = WAYLAND_SetCursorPos,
     .pSetLayeredWindowAttributes = WAYLAND_SetLayeredWindowAttributes,

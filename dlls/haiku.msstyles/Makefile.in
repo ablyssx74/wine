@@ -1,0 +1,9 @@
+MODULE = haiku.msstyles
+
+EXTRADLLFLAGS = -Wb,--data-only
+
+VER_FILEDESCRIPTION_STR = "Haiku Theme"
+VER_PRODUCTVERSION      = 1,0,0,1
+
+SOURCES = \
+	haiku.rc

@@ -159,6 +159,12 @@ static void init_dialog(HWND dialog)
 	CheckDlgButton(dialog, IDC_ENABLE_DECORATED, BST_UNCHECKED);
     free(buf);
 
+    /* a program's own setting, else the general one (Haiku: the title bar and frame of the system) */
+    buf = get_reg_key(config_key, keypath(L"Wayland Driver"), L"NativeTitleBar", NULL);
+    if (!buf && current_app) buf = get_reg_key(config_key, L"Wayland Driver", L"NativeTitleBar", NULL);
+    CheckDlgButton(dialog, IDC_ENABLE_NATIVE_TITLEBAR, buf && IS_OPTION_TRUE(*buf) ? BST_CHECKED : BST_UNCHECKED);
+    free(buf);
+
     updating_ui = FALSE;
 }
 
@@ -217,6 +223,14 @@ static void on_enable_decorated_clicked(HWND dialog) {
     } else {
         set_reg_key(config_key, keypath(L"X11 Driver"), L"Decorated", L"N");
     }
+}
+
+static void on_enable_native_titlebar_clicked(HWND dialog)
+{
+    if (IsDlgButtonChecked(dialog, IDC_ENABLE_NATIVE_TITLEBAR) == BST_CHECKED)
+        set_reg_key(config_key, keypath(L"Wayland Driver"), L"NativeTitleBar", L"Y");
+    else
+        set_reg_key(config_key, keypath(L"Wayland Driver"), L"NativeTitleBar", L"N");
 }
 
 static void on_fullscreen_grab_clicked(HWND dialog)
@@ -381,6 +395,7 @@ GraphDlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 			case IDC_ENABLE_DESKTOP: on_enable_desktop_clicked(hDlg); break;
                         case IDC_ENABLE_MANAGED: on_enable_managed_clicked(hDlg); break;
                         case IDC_ENABLE_DECORATED: on_enable_decorated_clicked(hDlg); break;
+                        case IDC_ENABLE_NATIVE_TITLEBAR: on_enable_native_titlebar_clicked(hDlg); break;
 			case IDC_FULLSCREEN_GRAB:  on_fullscreen_grab_clicked(hDlg); break;
 		    }
 		    break;
