@@ -177,6 +177,8 @@ static unsigned int type_memsize(ITypeInfo *typeinfo, TYPEDESC *desc, unsigned i
         size = align = 8;
         break;
     case VT_BSTR:
+    case VT_LPSTR:
+    case VT_LPWSTR:
     case VT_SAFEARRAY:
     case VT_PTR:
     case VT_UNKNOWN:
@@ -802,6 +804,13 @@ static size_t write_type_tfs(ITypeInfo *typeinfo, unsigned char *str,
 
     switch (desc->vt)
     {
+    case VT_LPSTR:
+    case VT_LPWSTR:
+        /* a null-terminated string; the parameter is a simple reference to it */
+        off = *len;
+        WRITE_CHAR(str, *len, desc->vt == VT_LPWSTR ? FC_C_WSTRING : FC_C_CSTRING);
+        WRITE_CHAR(str, *len, FC_PAD);
+        return off;
     case VT_PTR:
         return write_pointer_tfs(typeinfo, str, len, desc->lptdesc, toplevel, onstack);
     case VT_CARRAY:
@@ -1012,6 +1021,10 @@ static HRESULT get_param_info(ITypeInfo *typeinfo, TYPEDESC *tdesc, int is_in,
     case VT_SAFEARRAY:
     case VT_CY:
         *flags |= (by_val ? IsByValue : IsSimpleRef) | MustFree;
+        break;
+    case VT_LPSTR:
+    case VT_LPWSTR:
+        *flags |= IsSimpleRef | MustFree;
         break;
     case VT_UNKNOWN:
     case VT_DISPATCH:

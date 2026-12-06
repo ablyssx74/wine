@@ -424,7 +424,7 @@ static DWORD start_local_service(const WCHAR *name, DWORD num, LPCWSTR *params)
 static HRESULT create_local_service(REFCLSID rclsid)
 {
     HRESULT hr;
-    WCHAR buf[CHARS_IN_GUID];
+    WCHAR buf[257]; /* a service name can be up to 256 characters */
     HKEY hkey;
     LONG r;
     DWORD type, sz;
@@ -451,12 +451,17 @@ static HRESULT create_local_service(REFCLSID rclsid)
          *        REG_MULTI_SZ here, but it's a REG_SZ for the services
          *        that I'm interested in for the moment.
          */
-        r = RegQueryValueExW(hkey, L"ServiceParams", NULL, &type, NULL, &sz);
+        /* Windows names the value ServiceParameters; ServiceParams is kept for older registrations */
+        r = RegQueryValueExW(hkey, L"ServiceParameters", NULL, &type, NULL, &sz);
+        if (r != ERROR_SUCCESS || type != REG_SZ || !sz)
+            r = RegQueryValueExW(hkey, L"ServiceParams", NULL, &type, NULL, &sz);
         if (r == ERROR_SUCCESS && type == REG_SZ && sz)
         {
+            const WCHAR *name = L"ServiceParameters";
             args[0] = calloc(1, sz);
             num_args++;
-            RegQueryValueExW(hkey, L"ServiceParams", NULL, &type, (LPBYTE)args[0], &sz);
+            if (RegQueryValueExW(hkey, name, NULL, &type, (LPBYTE)args[0], &sz) != ERROR_SUCCESS)
+                RegQueryValueExW(hkey, L"ServiceParams", NULL, &type, (LPBYTE)args[0], &sz);
         }
         r = start_local_service(buf, num_args, (LPCWSTR *)args);
         if (r != ERROR_SUCCESS)
@@ -465,7 +470,7 @@ static HRESULT create_local_service(REFCLSID rclsid)
     }
     else
     {
-        WARN("No LocalService value\n");
+        WARN("No LocalService value (r=%ld type=%lu sz=%lu)\n", r, type, sz);
         hr = REGDB_E_CLASSNOTREG; /* FIXME: check retval */
     }
     RegCloseKey(hkey);
