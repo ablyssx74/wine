@@ -412,6 +412,15 @@ static void enable_size_and_color_controls (HWND dialog, BOOL enable)
     EnableWindow (GetDlgItem (dialog, IDC_THEME_SIZETEXT), enable);
 }
 
+static BOOL is_haiku_host(void)
+{
+    const char *sysname = NULL, *release;
+    void (CDECL *get_host_version)(const char **, const char **) =
+        (void *)GetProcAddress( GetModuleHandleW( L"ntdll.dll" ), "wine_get_host_version" );
+    if (get_host_version) get_host_version( &sysname, &release );
+    return sysname && !strcmp( sysname, "Haiku" );
+}
+
 static DWORD get_app_theme(void)
 {
     DWORD ret = 0, len = sizeof(ret), type;
@@ -451,6 +460,15 @@ static void init_dialog (HWND dialog)
 
     apps_use_light_theme = get_app_theme();
     SendDlgItemMessageW( dialog, IDC_THEME_APPCOMBO, CB_SETCURSEL, app_themes[apps_use_light_theme].value, 0 );
+    if (is_haiku_host())
+    /* the programs start light or dark as the user's Haiku appearance is (winewayland.drv writes the two values) */
+    {
+        SendDlgItemMessageW( dialog, IDC_THEME_APPCOMBO, CB_ADDSTRING, 0, (LPARAM)L"Follow the Haiku appearance" );
+        WCHAR *follow = get_reg_key( HKEY_CURRENT_USER, L"Software\\Wine\\Wayland Driver", L"FollowSystemTheme", L"Y" );
+        if (follow && follow[0] != 'N' && follow[0] != 'n' && follow[0] != '0')
+            SendDlgItemMessageW( dialog, IDC_THEME_APPCOMBO, CB_SETCURSEL, 2, 0 );
+        free( follow );
+    }
 
     SendDlgItemMessageW( dialog, IDC_SYSPARAM_SIZE_UD, UDM_SETBUDDY, (WPARAM)GetDlgItem(dialog, IDC_SYSPARAM_SIZE), 0 );
 }
@@ -496,10 +514,18 @@ static void on_theme_changed(HWND dialog) {
     }
 
     index = SendMessageW (GetDlgItem (dialog, IDC_THEME_APPCOMBO), CB_GETCURSEL, 0, 0);
+    if (is_haiku_host())
+    {
+        set_reg_key(HKEY_CURRENT_USER, L"Software\\Wine\\Wayland Driver", L"FollowSystemTheme", index == 2 ? L"Y" : L"N");
+        if (index == 2) index = -1;   /* winewayland.drv writes light or dark when a program starts */
+    }
+    if (index >= 0)
+    {
     set_reg_key_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                       L"AppsUseLightTheme", !index);
     set_reg_key_dword(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                       L"SystemUsesLightTheme", !index);
+    }
 
     theme_dirty = TRUE;
 }

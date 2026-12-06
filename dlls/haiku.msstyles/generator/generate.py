@@ -53,6 +53,7 @@ def textcolor(m):
     return 'TextColor = %d %d %d' % n
 rc = re.sub(r'TextColor = (\d+ \d+ \d+)', textcolor, rc)
 rc = rc.replace('"FillColor = 255 255 255\\r\\n"\n"BorderSize = 0', '"FillColor = %d %d %d\\r\\n"\n"BorderSize = 0' % panel, 1)
+rc = rc.replace('FillColor = 244 244 244', 'FillColor = %d %d %d' % panel)
 rc = rc.replace('DisplayName = Aero', 'DisplayName = Haiku').replace('ToolTip = Aero Visual Style', 'ToolTip = Haiku Visual Style')
 rc = rc.replace('Aero theme definition', 'Haiku theme definition (the Aero one with the controls drawn by Haiku)')
 def bitmap(m):

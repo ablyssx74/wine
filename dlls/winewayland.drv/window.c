@@ -158,6 +158,18 @@ static BOOL is_native_decor_style(UINT style, UINT ex_style)
  * The styles whose non-client area the system draws: win32u leaves it out of the surface, so the surface holds the client
  * area (and the menu bar) that the decorator of the system puts its title bar and frame around.
  */
+#ifdef __HAIKU__
+/* A program that draws its own frame (Telegram) keeps WS_CAPTION but removes the frame in WM_NCCALCSIZE: the visible area is
+ * then the whole window and the system decorator must stay away. */
+static BOOL window_wants_native_decor(struct wayland_win_data *data)
+{
+    UINT style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
+    UINT ex_style = NtUserGetWindowLongW(data->hwnd, GWL_EXSTYLE);
+    return is_native_decor_style(style, ex_style) && !data->is_fullscreen &&
+           !EqualRect(&data->rects.visible, &data->rects.window);
+}
+#endif
+
 BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask)
 {
     *style_mask = *ex_style_mask = 0;
@@ -312,9 +324,8 @@ static BOOL wayland_win_data_create_wayland_surface(struct wayland_win_data *dat
 
     if (role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
     {
-        DWORD style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
-        /* a window that covers the screen has no decorator around it */
-        wayland_surface_set_native_decor(surface, is_native_decor_style(style, exstyle) && !data->is_fullscreen);
+        /* a window that covers the screen, or that draws its own frame, has no decorator around it */
+        wayland_surface_set_native_decor(surface, window_wants_native_decor(data));
     }
 
     wayland_win_data_get_config(data, &surface->window);
@@ -612,6 +623,8 @@ void WAYLAND_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UIN
             data->wayland_surface->stack_hwnd = stack_owner != owner ? stack_owner : 0;
         wayland_win_data_update_wayland_state(data);
 #ifdef __HAIKU__
+        if (data->wayland_surface && data->wayland_surface->role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
+            wayland_surface_set_native_decor(data->wayland_surface, window_wants_native_decor(data));
         /* A subsurface that is only moved is not drawn again, and its position was only sent with the next drawing: the strip
          * to the right of Telegram's window stayed where it was when the window was made narrower. Send it now. */
         if (data->wayland_surface && data->wayland_surface->role == WAYLAND_SURFACE_ROLE_SUBSURFACE &&

@@ -191,5 +191,41 @@ int main(int argc, char** argv)
 		v->SetHighColor(Tint(gBase, 1.5f));
 		v->StrokeRect(r);
 	});
+
+	// status bar: background strip (3x4) and the panes (3x15, transparent: Haiku draws no frame around them)
+	Render("blue_status_background", 3, 4, 1, false, [&](BView* v, BRect r, int) {
+		v->SetHighColor(gBase); v->FillRect(r);
+		v->SetHighColor(Tint(gBase, B_DARKEN_2_TINT)); v->StrokeLine(BPoint(r.left, r.top), BPoint(r.right, r.top));
+	});
+	Render("blue_status_pane", 3, 15, 1, true, [&](BView*, BRect, int) {});
+
+	// rebar (the band behind toolbars)
+	Render("blue_rebar_background", 3, 25, 1, false, [&](BView* v, BRect r, int) { v->SetHighColor(gBase); v->FillRect(r); });
+
+	// header of a list (3x24 x2: normal, hot)
+	Render("blue_header", 3, 24, 2, false, [&](BView* v, BRect r, int s) {
+		rgb_color c = s ? Tint(gBase, 0.94f) : gBase;
+		v->SetHighColor(c); v->FillRect(r);
+		v->SetHighColor(Tint(gBase, B_DARKEN_2_TINT)); v->StrokeLine(BPoint(r.left, r.bottom), BPoint(r.right, r.bottom));
+	});
+	// header item (6x24 x12): divider on the right; states in groups of three (normal, hot, pressed)
+	Render("blue_header_item", 6, 24, 12, true, [&](BView* v, BRect r, int s) {
+		int st = s % 3;
+		if (st) {
+			v->SetHighColor(st == 1 ? Tint(gBase, 0.94f) : Tint(gBase, B_DARKEN_1_TINT));
+			v->FillRect(BRect(r.left, r.top, r.right - 1, r.bottom - 1));
+		}
+		v->SetHighColor(Tint(gBase, B_DARKEN_2_TINT));
+		v->StrokeLine(BPoint(r.right, r.top + 2), BPoint(r.right, r.bottom - 3));
+		v->StrokeLine(BPoint(r.left, r.bottom), BPoint(r.right, r.bottom));
+	});
+
+	// toolbar buttons (7x18 x8: normal, hot, pressed, disabled, checked, hot+checked, near hot, other side hot)
+	Render("blue_toolbar_buttons", 7, 18, 8, true, [&](BView* v, BRect r, int s) {
+		if (s != 1 && s != 2 && s != 4 && s != 5) return;
+		uint32 flags = (s == 2 || s == 4 || s == 5) ? BControlLook::B_ACTIVATED : 0;
+		BRect upd = r;
+		be_control_look->DrawButtonBackground(v, r, upd, s == 1 ? Tint(gBase, 0.94f) : gBase, flags);
+	});
 	return 0;
 }

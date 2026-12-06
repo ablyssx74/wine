@@ -518,8 +518,96 @@ static int haiku_read_flag(HANDLE hkcu, const char *path, const char *name)
     return ret;
 }
 
+/* Defaults of Wine on Haiku, written when a program starts:
+ * - the Haiku theme (controls drawn by Haiku) once, when it is in the prefix; the choice of the user in winecfg is kept afterwards
+ *   (Wayland Driver\ThemeDefault = Y marks that it was done);
+ * - light or dark programs as the Haiku appearance is (panel colour dark or light), unless the user chose Light or Dark in winecfg
+ *   (Wayland Driver\FollowSystemTheme = N). */
+static void haiku_set_value(HANDLE hkcu, const char *path, const char *name, ULONG type, const void *data, ULONG data_size)
+{
+    WCHAR pathW[256], nameW[64];
+    UNICODE_STRING str;
+    OBJECT_ATTRIBUTES attr;
+    ULONG i;
+    HANDLE key;
+
+    for (i = 0; path[i] && i < ARRAY_SIZE(pathW) - 1; i++) pathW[i] = (unsigned char)path[i];
+    str.Buffer = pathW;
+    str.Length = str.MaximumLength = i * sizeof(WCHAR);
+    attr.Length = sizeof(attr);
+    attr.RootDirectory = hkcu;
+    attr.ObjectName = &str;
+    attr.Attributes = 0;
+    attr.SecurityDescriptor = NULL;
+    attr.SecurityQualityOfService = NULL;
+    if (NtCreateKey(&key, KEY_ALL_ACCESS, &attr, 0, NULL, 0, NULL)) return;
+    for (i = 0; name[i] && i < ARRAY_SIZE(nameW) - 1; i++) nameW[i] = (unsigned char)name[i];
+    str.Buffer = nameW;
+    str.Length = str.MaximumLength = i * sizeof(WCHAR);
+    NtSetValueKey(key, &str, 0, type, (void *)data, data_size);
+    NtClose(key);
+}
+
+static void haiku_set_string(HANDLE hkcu, const char *path, const char *name, const char *value)
+{
+    WCHAR valueW[160];
+    ULONG i;
+    for (i = 0; value[i] && i < ARRAY_SIZE(valueW) - 1; i++) valueW[i] = (unsigned char)value[i];
+    valueW[i] = 0;
+    haiku_set_value(hkcu, path, name, REG_SZ, valueW, (i + 1) * sizeof(WCHAR));
+}
+
+static BOOL haiku_theme_file_exists(void)
+{
+    static const char path[] = "\\??\\C:\\windows\\resources\\themes\\haiku\\haiku.msstyles";
+    WCHAR pathW[sizeof(path)];
+    UNICODE_STRING name;
+    OBJECT_ATTRIBUTES attr;
+    FILE_BASIC_INFORMATION info;
+
+    ULONG i;
+    for (i = 0; path[i]; i++) pathW[i] = (unsigned char)path[i];
+    name.Buffer = pathW;
+    name.Length = name.MaximumLength = i * sizeof(WCHAR);
+    attr.Length = sizeof(attr);
+    attr.RootDirectory = 0;
+    attr.ObjectName = &name;
+    attr.Attributes = OBJ_CASE_INSENSITIVE;
+    attr.SecurityDescriptor = NULL;
+    attr.SecurityQualityOfService = NULL;
+    return !NtQueryAttributesFile(&attr, &info);
+}
+
+static void haiku_apply_defaults(void)
+{
+    static const char personalize[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+    int (*get_colors)(uint32_t *, int);
+    uint32_t c[HC_COUNT];
+    HANDLE hkcu = haiku_open_hkcu();
+
+    if (!hkcu) return;
+    if (haiku_read_flag(hkcu, "Software\\Wine\\Wayland Driver", "ThemeDefault") <= 0 && haiku_theme_file_exists())
+    {
+        haiku_set_string(hkcu, "Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager", "DllName",
+                         "C:\\windows\\resources\\themes\\haiku\\haiku.msstyles");
+        haiku_set_string(hkcu, "Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager", "ColorName", "Blue");
+        haiku_set_string(hkcu, "Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager", "SizeName", "NormalSize");
+        haiku_set_string(hkcu, "Software\\Wine\\Wayland Driver", "ThemeDefault", "Y");
+    }
+    if (haiku_read_flag(hkcu, "Software\\Wine\\Wayland Driver", "FollowSystemTheme") != 0 &&
+        (get_colors = dlsym(RTLD_DEFAULT, "haiku_get_ui_colors")) && get_colors(c, HC_COUNT) >= HC_COUNT)
+    {
+        unsigned int face = c[HC_PANEL_BG];
+        unsigned int luma = (((face >> 16) & 0xff) * 299 + ((face >> 8) & 0xff) * 587 + (face & 0xff) * 114) / 1000;
+        DWORD light = luma >= 128;
+        haiku_set_value(hkcu, personalize, "AppsUseLightTheme", REG_DWORD, &light, sizeof(light));
+        haiku_set_value(hkcu, personalize, "SystemUsesLightTheme", REG_DWORD, &light, sizeof(light));
+    }
+    NtClose(hkcu);
+}
+
 /* NativeTitleBar (HKCU\Software\Wine\Wayland Driver, and AppDefaults\<program>\Wayland Driver for one program): the windows of
- * the program with a title bar get the title bar and the frame of the system. Off when it is not set. The program's own value
+ * the program with a title bar get the title bar and the frame of the system. On when it is not set. The program's own value
  * counts before the general one. 'Decorated' = N (the key of the X11 driver, which winecfg writes too) keeps it off. */
 static void haiku_read_native_titlebar(void)
 {
@@ -538,7 +626,7 @@ static void haiku_read_native_titlebar(void)
     global = haiku_read_flag(hkcu, "Software\\Wine\\Wayland Driver", "NativeTitleBar");
     if (decorated < 0) decorated = haiku_read_flag(hkcu, "Software\\Wine\\X11 Driver", "Decorated");
     NtClose(hkcu);
-    wayland_native_titlebar = (app >= 0 ? app : global > 0) && decorated != 0;
+    wayland_native_titlebar = (app >= 0 ? app : global != 0) && decorated != 0;   /* on unless it is switched off */
     TRACE("NativeTitleBar app %d global %d decorated %d: %d\n", app, global, decorated, wayland_native_titlebar);
 }
 #endif
@@ -561,6 +649,7 @@ BOOL wayland_process_init(void)
     TRACE("wl_display=%p\n", process_wayland.wl_display);
 #ifdef __HAIKU__
     haiku_sync_system_colors();
+    haiku_apply_defaults();
 #endif
 
 #if (WAYLAND_VERSION_MAJOR == 1 && WAYLAND_VERSION_MINOR >= 23)

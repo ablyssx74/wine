@@ -2258,7 +2258,7 @@ BLUE_INI TEXTFILE
 "[Toolbar]\r\n"
 "BgType = BorderFill\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2283,7 +2283,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2303,7 +2303,7 @@ BLUE_INI TEXTFILE
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2323,7 +2323,7 @@ BLUE_INI TEXTFILE
 "SizingType = Tile\r\n"
 "Transparent = True\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2345,7 +2345,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "TransitionDurations = 8, "
 "0, 100, 100, 100, 100, 100, 100, 100, "
@@ -2366,7 +2366,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "Transparent = True\r\n"
 "GlyphOnly = True\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 0, 0, 1, 0\r\n"
 "ImageFile = blue_toolbar_dropdown_button_glyph_7px.bmp\r\n"
@@ -2399,7 +2399,7 @@ BLUE_INI TEXTFILE
 "BorderSize = 0\r\n"
 "SizingType = Stretch\r\n"
 "Transparent = True\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 4, 2, 4, 4\r\n"
 "TransitionDurations = 8, "
@@ -2423,7 +2423,7 @@ BLUE_INI TEXTFILE
 "GlyphType = ImageGlyph\r\n"
 "ImageSelectType = Dpi\r\n"
 "BorderSize = 0\r\n"
-"FillColor = 244 244 244\r\n"
+"FillColor = 51 51 51\r\n"
 "TextColor = 230 230 230\r\n"
 "ContentMargins = 0, 0, 1, 0\r\n"
 "ImageFile1 = blue_toolbar_buttons_split_dropdown_glyph_7px.bmp\r\n"
@@ -3327,8 +3327,8 @@ BLUE_EDIT_BORDER_VSCROLL_BMP BITMAP "blue_edit_border_vscroll.bmp"
 BLUE_EDIT_BORDER_HVSCROLL_BMP BITMAP "blue_edit_border_hvscroll.bmp"
 
 /* Header */
-/* @makedep: ../aero.msstyles/blue_header.bmp */
-BLUE_HEADER_BMP BITMAP "../aero.msstyles/blue_header.bmp"
+/* @makedep: blue_header.bmp */
+BLUE_HEADER_BMP BITMAP "blue_header.bmp"
 
 /* @makedep: ../aero.msstyles/blue_header_dropdown.bmp */
 BLUE_HEADER_DROPDOWN_BMP BITMAP "../aero.msstyles/blue_header_dropdown.bmp"
@@ -3372,8 +3372,8 @@ BLUE_HEADER_DROPDOWN_FILTER_GLYPH_19PX_BMP BITMAP "../aero.msstyles/blue_header_
 /* @makedep: ../aero.msstyles/blue_header_dropdown_filter_glyph_23px.bmp */
 BLUE_HEADER_DROPDOWN_FILTER_GLYPH_23PX_BMP BITMAP "../aero.msstyles/blue_header_dropdown_filter_glyph_23px.bmp"
 
-/* @makedep: ../aero.msstyles/blue_header_item.bmp */
-BLUE_HEADER_ITEM_BMP BITMAP "../aero.msstyles/blue_header_item.bmp"
+/* @makedep: blue_header_item.bmp */
+BLUE_HEADER_ITEM_BMP BITMAP "blue_header_item.bmp"
 
 /* @makedep: ../aero.msstyles/blue_header_overflow.bmp */
 BLUE_HEADER_OVERFLOW_BMP BITMAP "../aero.msstyles/blue_header_overflow.bmp"
@@ -3731,8 +3731,8 @@ BLUE_NAVIGATION_MENU_BUTTON_39PX_BMP BITMAP "../aero.msstyles/blue_navigation_me
 BLUE_NAVIGATION_MENU_BUTTON_52PX_BMP BITMAP "../aero.msstyles/blue_navigation_menu_button_52px.bmp"
 
 /* Rebar */
-/* @makedep: ../aero.msstyles/blue_rebar_background.bmp */
-BLUE_REBAR_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_rebar_background.bmp"
+/* @makedep: blue_rebar_background.bmp */
+BLUE_REBAR_BACKGROUND_BMP BITMAP "blue_rebar_background.bmp"
 
 /* @makedep: ../aero.msstyles/blue_rebar_chevron_background.bmp */
 BLUE_REBAR_CHEVRON_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_rebar_chevron_background.bmp"
@@ -3983,11 +3983,11 @@ BLUE_SPIN_GLYPH_UP_21PX_BMP BITMAP "../aero.msstyles/blue_spin_glyph_up_21px.bmp
 BLUE_SPIN_GLYPH_UP_28PX_BMP BITMAP "../aero.msstyles/blue_spin_glyph_up_28px.bmp"
 
 /* Status */
-/* @makedep: ../aero.msstyles/blue_status_background.bmp */
-BLUE_STATUS_BACKGROUND_BMP BITMAP "../aero.msstyles/blue_status_background.bmp"
+/* @makedep: blue_status_background.bmp */
+BLUE_STATUS_BACKGROUND_BMP BITMAP "blue_status_background.bmp"
 
-/* @makedep: ../aero.msstyles/blue_status_pane.bmp */
-BLUE_STATUS_PANE_BMP BITMAP "../aero.msstyles/blue_status_pane.bmp"
+/* @makedep: blue_status_pane.bmp */
+BLUE_STATUS_PANE_BMP BITMAP "blue_status_pane.bmp"
 
 /* Tab */
 /* @makedep: blue_tab_background.bmp */
@@ -4139,8 +4139,8 @@ BLUE_TASKDIALOG_FOOTNOTE_SEPARATOR_BMP BITMAP "../aero.msstyles/blue_taskdialog_
 BLUE_TASKDIALOG_SECONDARY_PANEL_BMP BITMAP "../aero.msstyles/blue_taskdialog_secondary_panel.bmp"
 
 /* ToolBar */
-/* @makedep: ../aero.msstyles/blue_toolbar_buttons.bmp */
-BLUE_TOOLBAR_BUTTONS_BMP BITMAP "../aero.msstyles/blue_toolbar_buttons.bmp"
+/* @makedep: blue_toolbar_buttons.bmp */
+BLUE_TOOLBAR_BUTTONS_BMP BITMAP "blue_toolbar_buttons.bmp"
 
 /* @makedep: ../aero.msstyles/blue_toolbar_buttons_split.bmp */
 BLUE_TOOLBAR_BUTTONS_SPLIT_BMP BITMAP "../aero.msstyles/blue_toolbar_buttons_split.bmp"
