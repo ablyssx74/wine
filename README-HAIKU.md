@@ -144,7 +144,6 @@ problems that broke Steam and the browsers are fixed.
 | `wine_compat-ds-es.zip` | kernel add-on for 32-bit programs |
 | `wine_int3.zip` | kernel add-on for programs that execute `int3` (Chromium, WebView2, the Firefox sandbox) |
 | `dxvk-tools.zip` | DXVK 3.1.1 (64 and 32 bit), the install script, `vkprobe`, test programs, the optional VideoStreams layer build and the optional Mesa/layer patches (now with the shader cache fix) |
-| `ut4-launcher.zip` | the UT4 Community Launcher 1.9.0 built to run under Wine (needs the WebView2 runtime and `wine_int3`; steps in its README) |
 
 ## Requirements
 
@@ -191,6 +190,16 @@ programs are not affected.
 Haiku's kernel does not turn an `int3` into `SIGTRAP`, so Chromium, WebView2 and the Firefox sandbox die when they execute one. `wine_int3`
 is a second small kernel add-on, only for Wine processes. Download `wine_int3.zip` from the release and install it the same way as
 `wine_compat` (its `INSTALL.txt` has the commands). It is optional: without it a program that executes `int3` is killed.
+
+### UT4 Community Launcher
+
+Use the official launcher. Install Microsoft's WebView2 runtime (the x64 "Evergreen Standalone Installer" from Microsoft's WebView2 page)
+in your normal prefix, then run the launcher:
+
+    wine MicrosoftEdgeWebView2RuntimeInstallerX64.exe /silent /install
+    wine netcodeplus-launcher.exe
+
+On Haiku, keep the `wine_int3` add-on (above) installed.
 
 ## Graphics
 
