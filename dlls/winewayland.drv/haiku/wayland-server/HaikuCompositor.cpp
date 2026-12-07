@@ -51,16 +51,14 @@ static void Assert(bool cond) {if (!cond) abort();}
 // global Wayland lock that the windows' input handling needs too (waiting there made the games lag and stopped the mouse look short).
 // The frame callbacks of such a surface are sent after it was drawn, not by the pulse timer. It needs a display driver with a retrace
 // semaphore (BScreen::WaitForRetrace() works) and turns itself off with a message otherwise.
-// HAIWAY_OPAQUE_VIEWS: "0" never, anything else always; not set: only on a composited desktop (RenkuOS: is_composited_desktop() is looked
-// up by name, Haiku does not have it).
+// HAIWAY_OPAQUE_VIEWS: "0" never, anything else always; not set: always. (It was on only on a composited desktop, RenkuOS, before: on
+// Haiku without a compositor every frame of a game made app_server draw the whole see-through top-level window behind the frame first, a
+// full-screen alpha blend that took about 13 ms of a 20 ms frame on shredder; the game's frame view alone is a plain copy.)
 static bool
 OpaqueViewsWanted()
 {
 	const char *env = getenv("HAIWAY_OPAQUE_VIEWS");
-	if (env != NULL)
-		return strcmp(env, "0") != 0;
-	bool (*isComposited)() = (bool (*)())dlsym(RTLD_DEFAULT, "is_composited_desktop");
-	return isComposited != NULL && isComposited();
+	return env == NULL || strcmp(env, "0") != 0;
 }
 
 
@@ -1126,9 +1124,10 @@ void HaikuSurface::HandleCommit()
 		}
 		// A buffer without an alpha channel covers its whole rectangle, so the view does not need B_TRANSPARENT_BACKGROUND, which
 		// makes app_server draw the parent behind it on every draw (for a Wine window: the whole mostly white toplevel before each
-		// frame of the content). On when the desktop is composited (RenkuOS) and off on Haiku, where nothing shows a frame built
-		// between the two draws; HAIWAY_OPAQUE_VIEWS=1 or =0 decides it either way. Tested with Telegram, Steam, Splitgate and a
-		// Vulkan test program on RenkuOS; menus and popups have an alpha channel and keep the parent.
+		// frame of the content). On by default, on Haiku too (with Splitgate on old Haiku that draw was 13 ms of every 20 ms frame, and
+		// app_server's load for the game window fell from 74 to 22 percent of a core); HAIWAY_OPAQUE_VIEWS=0 turns it off. Tested with
+		// Telegram, Steam, Splitgate and a Vulkan test program on RenkuOS and with Splitgate on old Haiku; menus and popups have an
+		// alpha channel and keep the parent.
 		static const bool opaqueViews = OpaqueViewsWanted();
 		if (opaqueViews) {
 			BBitmap *ob = Bitmap();
