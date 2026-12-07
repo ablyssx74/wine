@@ -3555,6 +3555,12 @@ union tid_alert_entry
 {
 #ifdef USE_FUTEX
     LONG futex;
+#elif defined(__HAIKU__)
+    struct
+    {
+        LONG state;  /* 0 idle, 1 alerted, -1 a thread sleeps on the semaphore */
+        LONG sem;
+    } haiku;
 #elif defined(HAVE_KQUEUE)
     int kq;
 #else
@@ -3604,6 +3610,19 @@ static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
 
 #ifdef USE_FUTEX
     return entry;
+#elif defined(__HAIKU__)
+    if (!entry->haiku.sem)
+    {
+        sem_id sem = create_sem( 0, "wine alert" );
+
+        if (sem < 0)
+        {
+            ERR( "create_sem failed with error %#x\n", (int)sem );
+            return NULL;
+        }
+        if (InterlockedCompareExchange( &entry->haiku.sem, sem, 0 ))
+            delete_sem( sem );
+    }
 #elif defined(HAVE_KQUEUE)
     if (!entry->kq)
     {
@@ -3687,6 +3706,11 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
             futex_wake_one( futex );
         return STATUS_SUCCESS;
     }
+#elif defined(__HAIKU__)
+    /* only a sleeping thread needs a system call */
+    if (InterlockedExchange( &entry->haiku.state, 1 ) == -1)
+        release_sem_etc( entry->haiku.sem, 1, 0 );
+    return STATUS_SUCCESS;
 #elif defined(HAVE_KQUEUE)
     {
         static const struct kevent signal_event =
@@ -3708,7 +3732,7 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
 }
 
 
-#if defined(USE_FUTEX) || defined(HAVE_KQUEUE)
+#if defined(USE_FUTEX) || defined(HAVE_KQUEUE) || defined(__HAIKU__)
 static LONGLONG get_absolute_timeout( const LARGE_INTEGER *timeout )
 {
     LARGE_INTEGER now;
@@ -3773,6 +3797,41 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
             if (ret == -1 && errno == ETIMEDOUT) return STATUS_TIMEOUT;
         }
         return STATUS_ALERTED;
+    }
+#elif defined(__HAIKU__)
+    {
+        LONG *state = &entry->haiku.state;
+        ULONGLONG end;
+        status_t status;
+
+        if (timeout)
+        {
+            if (timeout->QuadPart == TIMEOUT_INFINITE)
+                timeout = NULL;
+            else
+                end = get_absolute_timeout( timeout );
+        }
+
+        for (;;)
+        {
+            if (InterlockedCompareExchange( state, 0, 1 ) == 1) return STATUS_ALERTED;
+            if (InterlockedCompareExchange( state, -1, 0 ) == 1) continue;
+
+            if (timeout)
+                status = acquire_sem_etc( entry->haiku.sem, 1, HS_B_RELATIVE_TIMEOUT, (update_timeout( end ) + 9) / 10 );
+            else
+                status = acquire_sem_etc( entry->haiku.sem, 1, 0, 0 );
+
+            /* woken, interrupted by a signal, or a wake-up left over from an earlier wait: look again */
+            if (status == HS_B_OK || status == HS_B_INTERRUPTED) continue;
+            if (status != HS_B_TIMED_OUT && status != HS_B_WOULD_BLOCK)
+            {
+                ERR( "acquire_sem_etc failed with error %#x\n", (int)status );
+                return STATUS_INVALID_HANDLE;
+            }
+            /* an alert may have arrived together with the timeout */
+            if (InterlockedCompareExchange( state, 0, -1 ) == -1) return STATUS_TIMEOUT;
+        }
     }
 #elif defined(HAVE_KQUEUE)
     {

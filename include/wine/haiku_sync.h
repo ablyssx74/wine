@@ -14,7 +14,9 @@
 #ifdef __HAIKU__
 
 #include <errno.h>
+#include <pthread.h>
 #include <sched.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -35,6 +37,7 @@ extern status_t delete_sem( sem_id id );
 extern status_t acquire_sem_etc( sem_id id, int32_t count, uint32_t flags, bigtime_t timeout );
 extern status_t release_sem_etc( sem_id id, int32_t count, uint32_t flags );
 extern bigtime_t system_time( void );
+extern status_t snooze( bigtime_t microseconds );
 extern bigtime_t real_time_clock_usecs( void );
 extern thread_id find_thread( const char *name );
 extern int send_signal( thread_id id, unsigned int signal );
@@ -42,6 +45,7 @@ extern int send_signal( thread_id id, unsigned int signal );
 #define HS_B_OK                0
 #define HS_B_TIMED_OUT         ((int32_t)0x80000009)
 #define HS_B_INTERRUPTED       ((int32_t)0x8000000A)
+#define HS_B_WOULD_BLOCK       ((int32_t)0x8000000B)
 #define HS_B_RELATIVE_TIMEOUT  0x8
 #define HS_B_DO_NOT_RESCHEDULE 0x2
 #define HS_B_INFINITE_TIMEOUT  0x7FFFFFFFFFFFFFFFLL
@@ -51,8 +55,8 @@ extern int send_signal( thread_id id, unsigned int signal );
 #define HS_B_AREA_CLONE_PROT   (1 | 2)
 #define HS_PAGE_SIZE           4096
 
-#define HS_MAX_OBJS       16384
-#define HS_MAX_WAITS      2048
+#define HS_MAX_OBJS       131072   /* a running game holds well over 10000 */
+#define HS_MAX_WAITS      4096
 #define HS_MAX_WAIT_OBJS  65       /* 64 objects + the alert */
 #define HS_MAGIC          0x48535931
 #define HS_INFINITE       INT64_MAX
@@ -140,15 +144,32 @@ static inline int hs_attach_area( area_id id )
 
 /* ---- lock ---- */
 
+/* Signals stay blocked while the lock is held. Wine suspends threads and delivers APCs from signal handlers that wait for the
+ * server, and the server needs this lock: a holder interrupted by one of them deadlocks every process of the prefix. */
+static __thread sigset_t hs_saved_mask;
+
 static inline void hs_lock( struct hs_shared *s )
 {
     int spins = 0;
-    bigtime_t start = 0;
+    bigtime_t start = 0, delay = 10;
+    sigset_t block, old;
+
+    sigfillset( &block );
+    sigdelset( &block, SIGSEGV );
+    sigdelset( &block, SIGBUS );
+    sigdelset( &block, SIGILL );
+    sigdelset( &block, SIGFPE );
+    sigdelset( &block, SIGTRAP );
+    sigdelset( &block, SIGABRT );
+    pthread_sigmask( SIG_BLOCK, &block, &old );
 
     while (__atomic_exchange_n( &s->lock, 1, __ATOMIC_ACQUIRE ))
     {
         if (++spins < 200) continue;
-        sched_yield();
+        if (spins < 220) { sched_yield(); continue; }
+        /* sleep, so that a stuck holder cannot make every thread burn a core */
+        snooze( delay );
+        if (delay < 1000) delay *= 2;
         if (!start) start = system_time();
         else if (system_time() - start > 500000)
         {
@@ -162,13 +183,17 @@ static inline void hs_lock( struct hs_shared *s )
             else start = system_time();
         }
     }
+    hs_saved_mask = old;
     s->lock_holder = find_thread( NULL );
 }
 
 static inline void hs_unlock( struct hs_shared *s )
 {
+    sigset_t old = hs_saved_mask;
+
     s->lock_holder = 0;
     __atomic_store_n( &s->lock, 0, __ATOMIC_RELEASE );
+    pthread_sigmask( SIG_SETMASK, &old, NULL );
 }
 
 /* ---- thread semaphore ---- */
@@ -497,7 +522,7 @@ static inline int hs_mutex_read( int id, int32_t *owner, unsigned int *count )
     return ret;
 }
 
-/* a thread died: its mutexes become abandoned */
+/* a thread died: drop a wait it was still in (it would swallow later signals) and abandon its mutexes */
 static inline void hs_mutex_kill( int32_t owner )
 {
     struct hs_shared *s = hs_area_base;
@@ -505,6 +530,16 @@ static inline void hs_mutex_kill( int32_t owner )
     int i;
 
     hs_lock( s );
+    for (i = 0; i < HS_MAX_WAITS; i++)
+    {
+        struct hs_wait *w = &s->waits[i];
+        int j;
+        if (!w->in_use || w->owner != owner) continue;
+        if (w->result < 0) for (j = 0; j < w->count; j++) hs_unlink( s, i * HS_MAX_WAIT_OBJS + j );
+        w->in_use = 0;
+        w->next_free = s->free_wait;
+        s->free_wait = i;
+    }
     for (i = 0; i < s->used_objs; i++)
     {
         struct hs_obj *o = &s->objs[i];
