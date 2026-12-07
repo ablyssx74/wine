@@ -3561,6 +3561,7 @@ union tid_alert_entry
         LONG state;  /* 0 idle, 1 alerted, -1 a thread sleeps on the semaphore */
         LONG sem;
     } haiku;
+    HANDLE event;  /* WINE_HAIKU_NOSYNC */
 #elif defined(HAVE_KQUEUE)
     int kq;
 #else
@@ -3577,6 +3578,16 @@ static unsigned int handle_to_index( HANDLE handle, unsigned int *block_idx )
     *block_idx = idx / TID_ALERT_BLOCK_SIZE;
     return idx % TID_ALERT_BLOCK_SIZE;
 }
+
+#ifdef __HAIKU__
+/* WINE_HAIKU_NOSYNC (as for the other synchronization objects): wait on server events, as before */
+static BOOL haiku_alert_events(void)
+{
+    static int events = -1;
+    if (events < 0) events = getenv( "WINE_HAIKU_NOSYNC" ) != NULL;
+    return events;
+}
+#endif
 
 static BOOL is_alert_tid_valid( HANDLE tid )
 {
@@ -3611,7 +3622,19 @@ static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
 #ifdef USE_FUTEX
     return entry;
 #elif defined(__HAIKU__)
-    if (!entry->haiku.sem)
+    if (haiku_alert_events())
+    {
+        if (!entry->event)
+        {
+            HANDLE event;
+
+            if (NtCreateEvent( &event, EVENT_ALL_ACCESS, NULL, SynchronizationEvent, FALSE ))
+                return NULL;
+            if (InterlockedCompareExchangePointer( &entry->event, event, NULL ))
+                NtClose( event );
+        }
+    }
+    else if (!entry->haiku.sem)
     {
         sem_id sem = create_sem( 0, "wine alert" );
 
@@ -3707,6 +3730,7 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
         return STATUS_SUCCESS;
     }
 #elif defined(__HAIKU__)
+    if (haiku_alert_events()) return NtSetEvent( entry->event, NULL );
     /* only a sleeping thread needs a system call */
     if (InterlockedExchange( &entry->haiku.state, 1 ) == -1)
         release_sem_etc( entry->haiku.sem, 1, 0 );
@@ -3803,6 +3827,12 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
         LONG *state = &entry->haiku.state;
         ULONGLONG end;
         status_t status;
+
+        if (haiku_alert_events())
+        {
+            NTSTATUS ret = NtWaitForSingleObject( entry->event, FALSE, timeout );
+            return ret ? ret : STATUS_ALERTED;
+        }
 
         if (timeout)
         {
