@@ -26,7 +26,7 @@ Waits that include anything else (files, processes, queues) still go to the serv
   does), records the result index in the wait record and releases that thread's Haiku semaphore (after unlocking).
   The waiter sleeps in `acquire_sem_etc(thread_sem, timeout)`; on wake-up, timeout or signal it re-checks its record under the lock.
   Wait-any, wait-all, alert object (APC), abandoned mutexes, pulse and absolute/relative NT timeouts follow the ntsync semantics.
-* Each thread has one lazily created Haiku semaphore (owner moved to the kernel team so other teams may release it).
+* Each thread has one lazily created Haiku semaphore (other teams release it; it dies with its team).
 
 ## Wine changes
 1. `server_protocol.h` / `protocol.def` (+ regenerated handlers/trace): `get_inproc_sync_fd` and `get_inproc_alert_fd` replies get
