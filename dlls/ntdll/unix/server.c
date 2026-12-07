@@ -1702,8 +1702,13 @@ void server_init_process( struct thread_data *data )
             supported_machines_count = wine_server_reply_size( reply ) / sizeof(*supported_machines);
             if (reply->inproc_device)
             {
+#ifdef __HAIKU__
+                /* the id of the shared sync area; inproc_device_fd only says it is attached */
+                inproc_device_fd = haiku_sync_attach( reply->inproc_device ) ? -1 : 0;
+#else
                 inproc_device_fd = wine_server_receive_fd( &handle );
                 assert( handle == reply->inproc_device );
+#endif
             }
         }
     }

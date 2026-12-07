@@ -1760,8 +1760,12 @@ DECL_HANDLER(init_first_thread)
 
     if ((fd = get_inproc_device_fd()) >= 0)
     {
+#ifdef __HAIKU__
+        reply->inproc_device = get_inproc_area_id();   /* the clients attach the shared sync area, no fd is sent */
+#else
         reply->inproc_device = get_process_id( process ) | 1;
         send_client_fd( process, fd, reply->inproc_device );
+#endif
     }
 }
 
@@ -2397,7 +2401,12 @@ DECL_HANDLER(get_inproc_alert_fd)
     if ((fd = get_inproc_sync_fd( current->alert_sync )) < 0) set_error( STATUS_INVALID_PARAMETER );
     else
     {
+#ifdef __HAIKU__
+        reply->sync_id = fd;   /* object id + 1 */
+        ref_inproc_sync_for_client( current->alert_sync );
+#else
         reply->handle = get_thread_id( current ) | 1; /* arbitrary token */
         send_client_fd( current->process, fd, reply->handle );
+#endif
     }
 }

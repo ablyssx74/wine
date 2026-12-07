@@ -63,6 +63,9 @@
 #ifdef HAVE_LINUX_NTSYNC_H
 # include <linux/ntsync.h>
 #endif
+#ifdef __HAIKU__
+# include "wine/haiku_sync.h"
+#endif
 
 #include "ntstatus.h"
 #include "windef.h"
@@ -449,6 +452,141 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
     return errno_to_status( errno );
 }
 
+#elif defined(__HAIKU__)
+
+/* Haiku: user-space replacement for ntsync (include/wine/haiku_sync.h). The int "fd" of an inproc_sync is the object id + 1. */
+
+static NTSTATUS linux_release_semaphore_obj( int obj, ULONG count, ULONG *prev_count )
+{
+    unsigned int prev = 0;
+    int ret = hs_sem_release( obj - 1, count, &prev );
+    if (ret == EOVERFLOW) return STATUS_SEMAPHORE_LIMIT_EXCEEDED;
+    if (ret) return errno_to_status( ret );
+    if (prev_count) *prev_count = prev;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_query_semaphore_obj( int obj, SEMAPHORE_BASIC_INFORMATION *info )
+{
+    unsigned int count, max;
+    hs_sem_read( obj - 1, &count, &max );
+    info->CurrentCount = count;
+    info->MaximumCount = max;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_set_event_obj( int obj, LONG *prev_state )
+{
+    int prev = 0;
+    hs_event_set( obj - 1, &prev );
+    if (prev_state) *prev_state = prev;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_reset_event_obj( int obj, LONG *prev_state )
+{
+    int prev = 0;
+    hs_event_reset( obj - 1, &prev );
+    if (prev_state) *prev_state = prev;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_pulse_event_obj( int obj, LONG *prev_state )
+{
+    int prev = 0;
+    hs_event_pulse( obj - 1, &prev );
+    if (prev_state) *prev_state = prev;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_query_event_obj( int obj, EVENT_BASIC_INFORMATION *info )
+{
+    int manual, signaled;
+    hs_event_read( obj - 1, &manual, &signaled );
+    info->EventType = manual ? NotificationEvent : SynchronizationEvent;
+    info->EventState = signaled;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_release_mutex_obj( int obj, LONG *prev_count )
+{
+    unsigned int prev = 0;
+    int ret = hs_mutex_unlock( obj - 1, GetCurrentThreadId(), &prev );
+    if (ret == EOVERFLOW) return STATUS_MUTANT_LIMIT_EXCEEDED;
+    if (ret == EPERM) return STATUS_MUTANT_NOT_OWNED;
+    if (ret) return errno_to_status( ret );
+    if (prev_count) *prev_count = 1 - prev;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_query_mutex_obj( int obj, MUTANT_BASIC_INFORMATION *info )
+{
+    int32_t owner;
+    unsigned int count;
+    int ret = hs_mutex_read( obj - 1, &owner, &count );
+
+    if (ret == EOWNERDEAD)
+    {
+        info->AbandonedState = TRUE;
+        info->OwnedByCaller = FALSE;
+        info->CurrentCount = 1;
+        return STATUS_SUCCESS;
+    }
+    info->AbandonedState = FALSE;
+    info->OwnedByCaller = (owner == GetCurrentThreadId());
+    info->CurrentCount = 1 - count;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_TYPE type,
+                                 int alert_fd, const LARGE_INTEGER *timeout )
+{
+    int ids[HS_MAX_WAIT_OBJS], i, index = 0, ret;
+    int64_t deadline;
+
+    for (i = 0; i < count; i++) ids[i] = objs[i] - 1;
+
+    if (!timeout || timeout->QuadPart == TIMEOUT_INFINITE) deadline = HS_INFINITE;
+    else if (timeout->QuadPart <= 0) deadline = system_time() + (-timeout->QuadPart) / 10;
+    else
+    {
+        /* absolute time, 100 ns units since 1601 */
+        int64_t left = timeout->QuadPart / 10 - (int64_t)SECS_1601_TO_1970 * 1000000 - real_time_clock_usecs();
+        deadline = system_time() + left;
+    }
+
+    ret = hs_wait( ids, count, type == WaitAll && count > 1, alert_fd ? alert_fd - 1 : -1, deadline, GetCurrentThreadId(), &index );
+    switch (ret)
+    {
+    case HS_OK:
+        return type != WaitAll ? index : 0;
+    case HS_ABANDONED:
+        return STATUS_ABANDONED + (type != WaitAll ? index : 0);
+    case HS_ALERT:
+        {
+            static const LARGE_INTEGER timeout;
+            NTSTATUS status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, &timeout );
+            assert( status == STATUS_USER_APC );
+            return status;
+        }
+    }
+    return STATUS_TIMEOUT;
+}
+
+int haiku_sync_attach( int area )
+{
+    return hs_attach_area( area );
+}
+
+/* called when a thread ends: its wait semaphore is no longer needed */
+void haiku_sync_thread_exit( int alert_token )
+{
+    if (alert_token > 0 && inproc_device_fd >= 0) hs_unref( alert_token - 1 );
+    hs_thread_cleanup();
+}
+
+static inline void close_inproc_sync_fd( int fd ) { hs_unref( fd - 1 ); }
+
 #else /* NTSYNC_IOC_EVENT_READ */
 
 static NTSTATUS linux_release_semaphore_obj( int obj, ULONG count, ULONG *prev_count )
@@ -498,6 +636,10 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
 }
 
 #endif /* NTSYNC_IOC_EVENT_READ */
+
+#ifndef __HAIKU__
+static inline void close_inproc_sync_fd( int fd ) { close( fd ); }
+#endif
 
 /* It's possible for synchronization primitives to remain alive even after being
  * closed, because a thread is still waiting on them. It's rare in practice, and
@@ -634,7 +776,7 @@ static void release_inproc_sync( struct inproc_sync *sync )
     LONG ref = InterlockedDecrement( &sync->refcount );
 
     assert( ref >= 0 );
-    if (!ref) close( fd );
+    if (!ref) close_inproc_sync_fd( fd );
 }
 
 static struct inproc_sync *get_cached_inproc_sync( HANDLE handle )
@@ -675,8 +817,12 @@ static NTSTATUS get_server_inproc_sync( HANDLE handle, struct inproc_sync *sync 
         {
             obj_handle_t fd_handle;
             sync->refcount = 1;
+#ifdef __HAIKU__
+            sync->fd = reply->sync_id;   /* object id + 1, no fd is sent */
+#else
             sync->fd = wine_server_receive_fd( &fd_handle );
             assert( wine_server_ptr_handle(fd_handle) == handle );
+#endif
             sync->access = reply->access;
             sync->type = reply->type;
             sync->closed = 0;
@@ -884,8 +1030,12 @@ static int get_inproc_alert_fd(void)
         {
             if (!server_call_unlocked( req ))
             {
+#ifdef __HAIKU__
+                data->alert_fd = fd = reply->sync_id;   /* object id + 1 */
+#else
                 data->alert_fd = fd = wine_server_receive_fd( &token );
                 assert( token == reply->handle );
+#endif
             }
         }
         SERVER_END_REQ;
@@ -3405,6 +3555,12 @@ union tid_alert_entry
 {
 #ifdef USE_FUTEX
     LONG futex;
+#elif defined(__HAIKU__)
+    struct
+    {
+        LONG state;  /* 0 idle, 1 alerted, -1 a thread sleeps on the semaphore */
+        LONG sem;
+    } haiku;
 #elif defined(HAVE_KQUEUE)
     int kq;
 #else
@@ -3454,6 +3610,19 @@ static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
 
 #ifdef USE_FUTEX
     return entry;
+#elif defined(__HAIKU__)
+    if (!entry->haiku.sem)
+    {
+        sem_id sem = create_sem( 0, "wine alert" );
+
+        if (sem < 0)
+        {
+            ERR( "create_sem failed with error %#x\n", (int)sem );
+            return NULL;
+        }
+        if (InterlockedCompareExchange( &entry->haiku.sem, sem, 0 ))
+            delete_sem( sem );
+    }
 #elif defined(HAVE_KQUEUE)
     if (!entry->kq)
     {
@@ -3537,6 +3706,11 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
             futex_wake_one( futex );
         return STATUS_SUCCESS;
     }
+#elif defined(__HAIKU__)
+    /* only a sleeping thread needs a system call */
+    if (InterlockedExchange( &entry->haiku.state, 1 ) == -1)
+        release_sem_etc( entry->haiku.sem, 1, 0 );
+    return STATUS_SUCCESS;
 #elif defined(HAVE_KQUEUE)
     {
         static const struct kevent signal_event =
@@ -3558,7 +3732,7 @@ NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
 }
 
 
-#if defined(USE_FUTEX) || defined(HAVE_KQUEUE)
+#if defined(USE_FUTEX) || defined(HAVE_KQUEUE) || defined(__HAIKU__)
 static LONGLONG get_absolute_timeout( const LARGE_INTEGER *timeout )
 {
     LARGE_INTEGER now;
@@ -3623,6 +3797,41 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
             if (ret == -1 && errno == ETIMEDOUT) return STATUS_TIMEOUT;
         }
         return STATUS_ALERTED;
+    }
+#elif defined(__HAIKU__)
+    {
+        LONG *state = &entry->haiku.state;
+        ULONGLONG end;
+        status_t status;
+
+        if (timeout)
+        {
+            if (timeout->QuadPart == TIMEOUT_INFINITE)
+                timeout = NULL;
+            else
+                end = get_absolute_timeout( timeout );
+        }
+
+        for (;;)
+        {
+            if (InterlockedCompareExchange( state, 0, 1 ) == 1) return STATUS_ALERTED;
+            if (InterlockedCompareExchange( state, -1, 0 ) == 1) continue;
+
+            if (timeout)
+                status = acquire_sem_etc( entry->haiku.sem, 1, HS_B_RELATIVE_TIMEOUT, (update_timeout( end ) + 9) / 10 );
+            else
+                status = acquire_sem_etc( entry->haiku.sem, 1, 0, 0 );
+
+            /* woken, interrupted by a signal, or a wake-up left over from an earlier wait: look again */
+            if (status == HS_B_OK || status == HS_B_INTERRUPTED) continue;
+            if (status != HS_B_TIMED_OUT && status != HS_B_WOULD_BLOCK)
+            {
+                ERR( "acquire_sem_etc failed with error %#x\n", (int)status );
+                return STATUS_INVALID_HANDLE;
+            }
+            /* an alert may have arrived together with the timeout */
+            if (InterlockedCompareExchange( state, 0, -1 ) == -1) return STATUS_TIMEOUT;
+        }
     }
 #elif defined(HAVE_KQUEUE)
     {

@@ -237,6 +237,10 @@ extern USHORT supported_machines[8];
 extern BOOL process_exiting;
 extern HANDLE keyed_event;
 extern int inproc_device_fd;
+#ifdef __HAIKU__
+extern void haiku_sync_thread_exit( int alert_token );
+extern int haiku_sync_attach( int area );
+#endif
 extern timeout_t server_start_time;
 extern sigset_t server_block_set;
 extern pthread_mutex_t fd_cache_mutex;
