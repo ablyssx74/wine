@@ -13,11 +13,43 @@
 
 #ifdef __HAIKU__
 
-#include <OS.h>
 #include <errno.h>
 #include <sched.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+
+/* The few Haiku kernel calls used are declared here instead of including <OS.h>, which clashes with Wine's server and ntdll
+ * headers (kill_thread, resume_thread, ...). The prototypes are the ones of OS.h; the constants are checked by sync-test. */
+typedef int32_t sem_id;
+typedef int32_t area_id;
+typedef int32_t thread_id;
+typedef int64_t bigtime_t;
+typedef int32_t status_t;
+
+extern area_id create_area( const char *name, void **address, uint32_t spec, size_t size, uint32_t lock, uint32_t protection );
+extern area_id clone_area( const char *name, void **address, uint32_t spec, uint32_t protection, area_id source );
+extern status_t delete_area( area_id id );
+extern sem_id create_sem( int32_t count, const char *name );
+extern status_t delete_sem( sem_id id );
+extern status_t acquire_sem_etc( sem_id id, int32_t count, uint32_t flags, bigtime_t timeout );
+extern status_t release_sem_etc( sem_id id, int32_t count, uint32_t flags );
+extern bigtime_t system_time( void );
+extern bigtime_t real_time_clock_usecs( void );
+extern thread_id find_thread( const char *name );
+extern int send_signal( thread_id id, unsigned int signal );
+
+#define HS_B_OK                0
+#define HS_B_TIMED_OUT         ((int32_t)0x80000009)
+#define HS_B_INTERRUPTED       ((int32_t)0x8000000A)
+#define HS_B_RELATIVE_TIMEOUT  0x8
+#define HS_B_DO_NOT_RESCHEDULE 0x2
+#define HS_B_INFINITE_TIMEOUT  0x7FFFFFFFFFFFFFFFLL
+#define HS_B_ANY_ADDRESS       0
+#define HS_B_LAZY_LOCK         1
+#define HS_B_AREA_PROT         (1 | 2 | 0x100)   /* read, write, cloneable */
+#define HS_B_AREA_CLONE_PROT   (1 | 2)
+#define HS_PAGE_SIZE           4096
 
 #define HS_MAX_OBJS       16384
 #define HS_MAX_WAITS      2048
@@ -46,7 +78,7 @@ struct hs_wait
 {
     int32_t   in_use;
     int32_t   next_free;
-    sem_id    sem;
+    int32_t   sem;
     int32_t   owner;       /* thread id for mutex ownership */
     int32_t   all;
     int32_t   count;       /* objects, the alert (if any) is the last one */
@@ -76,8 +108,8 @@ static area_id           hs_area_id = -1;
 static inline int hs_create_area( area_id *id_ret )
 {
     void *addr = NULL;
-    area_id id = create_area( "wine sync", &addr, B_ANY_ADDRESS, (sizeof(struct hs_shared) + B_PAGE_SIZE - 1) & ~(B_PAGE_SIZE - 1),
-                              B_LAZY_LOCK, B_READ_AREA | B_WRITE_AREA | B_CLONEABLE_AREA );
+    area_id id = create_area( "wine sync", &addr, HS_B_ANY_ADDRESS, (sizeof(struct hs_shared) + HS_PAGE_SIZE - 1) & ~(size_t)(HS_PAGE_SIZE - 1),
+                              HS_B_LAZY_LOCK, HS_B_AREA_PROT );
     struct hs_shared *s = addr;
     int i;
 
@@ -97,7 +129,7 @@ static inline int hs_create_area( area_id *id_ret )
 static inline int hs_attach_area( area_id id )
 {
     void *addr = NULL;
-    area_id mine = clone_area( "wine sync", &addr, B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA, id );
+    area_id mine = clone_area( "wine sync", &addr, HS_B_ANY_ADDRESS, HS_B_AREA_CLONE_PROT, id );
 
     if (mine < 0) return -1;
     if (((struct hs_shared *)addr)->magic != HS_MAGIC) { delete_area( mine ); return -1; }
@@ -121,9 +153,8 @@ static inline void hs_lock( struct hs_shared *s )
         else if (system_time() - start > 500000)
         {
             /* held for half a second: steal the lock if the holder is gone */
-            thread_info ti;
             int32_t holder = s->lock_holder;
-            if (holder <= 0 || get_thread_info( holder, &ti ) != B_OK)
+            if (holder <= 0 || send_signal( holder, 0 ) != HS_B_OK)
             {
                 s->lock = 0;
                 start = 0;
@@ -230,7 +261,7 @@ static inline void hs_wake_add( struct hs_wakelist *w, sem_id sem )
     if (w->n == HS_WAKE_MAX)
     {
         int i;
-        for (i = 0; i < w->n; i++) release_sem_etc( w->sems[i], 1, B_DO_NOT_RESCHEDULE );
+        for (i = 0; i < w->n; i++) release_sem_etc( w->sems[i], 1, HS_B_DO_NOT_RESCHEDULE );
         w->n = 0;
     }
     w->sems[w->n++] = sem;
@@ -566,8 +597,8 @@ static inline int hs_wait( const int *ids, int count, int all, int alert, int64_
 
     for (;;)
     {
-        bigtime_t timeout = B_INFINITE_TIMEOUT;
-        uint32 flags = 0;
+        bigtime_t timeout = HS_B_INFINITE_TIMEOUT;
+        uint32_t flags = 0;
         status_t st;
 
         if (deadline != HS_INFINITE)
@@ -575,7 +606,7 @@ static inline int hs_wait( const int *ids, int count, int all, int alert, int64_
             bigtime_t left = deadline - system_time();
             if (left < 0) left = 0;
             timeout = left;
-            flags = B_RELATIVE_TIMEOUT;
+            flags = HS_B_RELATIVE_TIMEOUT;
         }
         st = acquire_sem_etc( sem, 1, flags, timeout );
 
@@ -591,8 +622,8 @@ static inline int hs_wait( const int *ids, int count, int all, int alert, int64_
             *index = result & 0xff;
             return (alert >= 0 && *index == count) ? HS_ALERT : HS_OK;
         }
-        if ((st == B_TIMED_OUT && deadline != HS_INFINITE && system_time() >= deadline) ||
-            (st != B_OK && st != B_TIMED_OUT && st != B_INTERRUPTED))
+        if ((st == HS_B_TIMED_OUT && deadline != HS_INFINITE && system_time() >= deadline) ||
+            (st != HS_B_OK && st != HS_B_TIMED_OUT && st != HS_B_INTERRUPTED))
         {
             for (i = 0; i < total; i++) hs_unlink( s, wid * HS_MAX_WAIT_OBJS + i );
             w->in_use = 0;

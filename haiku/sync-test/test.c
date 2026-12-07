@@ -5,7 +5,9 @@
 #include <pthread.h>
 #include <sys/wait.h>
 #include <fcntl.h>
+#include <OS.h>
 #include "wine/haiku_sync.h"
+_Static_assert( HS_B_TIMED_OUT == B_TIMED_OUT && HS_B_INTERRUPTED == B_INTERRUPTED && HS_B_RELATIVE_TIMEOUT == B_RELATIVE_TIMEOUT && HS_B_DO_NOT_RESCHEDULE == B_DO_NOT_RESCHEDULE && HS_B_LAZY_LOCK == B_LAZY_LOCK && HS_B_AREA_PROT == (B_READ_AREA | B_WRITE_AREA | B_CLONEABLE_AREA) && HS_PAGE_SIZE == B_PAGE_SIZE && HS_B_INFINITE_TIMEOUT == B_INFINITE_TIMEOUT, "constants" );
 
 static int failures;
 #define CHECK(c) do { if (getenv("HSV")) printf("line %d\n", __LINE__); if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); failures++; } } while (0)
