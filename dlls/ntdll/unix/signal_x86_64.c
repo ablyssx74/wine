@@ -119,6 +119,32 @@ static int haiku_fs_mode;      /* 0: none, 1: patched kernel's call, 2: wine_com
 static int haiku_fs_no_ldt;    /* the kernel keeps FS per thread but has no LDT: too old, and the add-on must not be used */
 static int haiku_fs_fd = -1;
 
+/* The kernel takes one system-wide lock for every generic syscall. A thread that finds it taken is put to sleep and woken
+ * again, which costs far more than the call: measured on RenkuOS +2088, 0.5 us for one thread alone and 26 us with two at
+ * once, and a 32-bit game with three busy threads ran at 4 frames a second. So the threads of a process take turns here,
+ * spinning for the moment the call takes, and the kernel's lock is nearly always free. The turn is only a hint: after a
+ * bounded wait a thread calls anyway, so nothing hangs if the holder was preempted, killed, or is this thread, interrupted
+ * by a signal. */
+static uint64 haiku_fs_turn;   /* 0, or when the holder took it */
+
+static void haiku_fs_syscall( uint32 function, uint64 *value )
+{
+    uint64 first = __atomic_load_n( &haiku_fs_turn, __ATOMIC_RELAXED ), mine = __builtin_ia32_rdtsc() | 1, held;
+    int spins;
+
+    for (spins = 0; spins < 20000; spins++)
+    {
+        held = 0;
+        if (!__atomic_load_n( &haiku_fs_turn, __ATOMIC_RELAXED ) &&
+            __atomic_compare_exchange_n( &haiku_fs_turn, &held, mine, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED )) break;
+        __asm__ __volatile__( "pause" );
+    }
+    _kern_generic_syscall( THREAD_SYSCALLS, function, value, sizeof(*value) );
+    /* free our own turn; or, if one holder kept it for the whole of our wait, free that one: its thread may be gone */
+    held = spins < 20000 ? mine : first;
+    if (held) __atomic_compare_exchange_n( &haiku_fs_turn, &held, 0, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED );
+}
+
 /* called from the dispatchers with %fs pointing at either TEB: no errno, no TLS, nothing that reads %fs. With the kernel's
  * own support (mode 3) it is only ever called to get the Unix side's thread storage back, which selector 0 gives. */
 void __attribute__((used)) haiku_set_fs_base( void *base )
@@ -129,9 +155,9 @@ void __attribute__((used)) haiku_set_fs_base( void *base )
         unsigned short sel;
         __asm__ volatile( "movw %%fs,%0" : "=r" (sel) );
         value = 0;  /* the thread's own storage; this also loads selector 0 */
-        if (sel) _kern_generic_syscall( THREAD_SYSCALLS, HAIKU_THREAD_SET_FS_BASE, &value, sizeof(value) );
+        if (sel) haiku_fs_syscall( HAIKU_THREAD_SET_FS_BASE, &value );
     }
-    else if (haiku_fs_mode == 1) _kern_generic_syscall( THREAD_SYSCALLS, HAIKU_PATCHED_SET_FS_BASE, &value, sizeof(value) );
+    else if (haiku_fs_mode == 1) haiku_fs_syscall( HAIKU_PATCHED_SET_FS_BASE, &value );
     else if (haiku_fs_mode == 2) _kern_ioctl( haiku_fs_fd, WINE_COMPAT_SET_THREAD_FS_BASE, &value, sizeof(value) );
 }
 
