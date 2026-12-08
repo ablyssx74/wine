@@ -2,12 +2,14 @@
 
 What each release changed, newest first. Setup and known problems are in [README-HAIKU.md](README-HAIKU.md).
 
-## Not yet released
+## What's new in 11.20-99
 
 32-bit games with several busy threads are much faster on RenkuOS.
 
-- **Unreal Tournament 3 went from 1-5 fps to 110-124 fps** in a match on the RenkuOS test machine. A 32-bit program asks the kernel to switch the FS base at every call into 64-bit code, and the kernel takes one system-wide lock for that kind of call, so threads that met there were put to sleep and woken again. Now the threads of a program take turns before they ask (`ntdll.so`). In a test program with two to four threads this went from about 54,000 switches a second to over a million.
-- **Tested** on RenkuOS (hrev60072+2088) with a test build: Steam and Unreal Tournament 3. One of the two test runs stayed at about 5 fps in the game, possibly while shaders were still being compiled. Haiku with the `wine_compat` add-on does not use this code. Not tested: other 32-bit programs.
+- **Unreal Tournament 3 went from 1-5 fps to 110-124 fps** in a match on the RenkuOS test machine. A 32-bit program has the kernel switch the FS base at every call into 64-bit code, and RenkuOS takes one system-wide lock for that kind of call, so threads that met there were put to sleep and woken again. Now the threads of a program take turns before they ask (`ntdll.so`). In a test program with two to four threads this went from about 54,000 switches a second to over a million.
+- **Tested** on RenkuOS (hrev60072+2088) with a test build of this code: Steam and Unreal Tournament 3. One of the two test runs stayed at about 5 fps in the game, possibly while shaders were still being compiled. The release package: test programs for events, mutexes, semaphores, waits and thread wake-ups, and the 32-bit switch test. Not tested: other 32-bit programs.
+- **Haiku is not affected.** With the `wine_compat` add-on a different path is used, which did not change.
+- **Otherwise the same as 11.20-98.**
 
 ## What's new in 11.20-98
 
