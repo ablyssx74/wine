@@ -1,21 +1,50 @@
 # HaiWay and Wine on Vitruvian: where things stand (2026-12-14)
 
 The wine-mimalloc recipe (Wine 11.23, the CachyOS package) built for Vitruvian, with HaiWay as a server of its own.
-Released as `vos-wine` 11.23-1 (tag `vitruvian-11.23-1`).
+Released as `vos-wine` 11.23-4 (tag `vitruvian-11.23-4`).
 
 ## Building the package (in a throwaway build machine)
 
 1. Put `wine-11.23.tar.xz`, `mimalloc-2.2.4.tar.gz` and `wine-11.23-linux.patch` (from the Arch package's folder) in one
    folder, and run `sh build-wine.sh <folder>`.
-2. `patch -d <folder>/wine-11.23 -Np1 < wine-11.23-native-titlebar.patch`, then `make` in `<folder>/build-wine`.
+2. `patch -d <folder>/wine-11.23 -Np1 < wine-11.23-native-titlebar.patch`, then the same with
+   `wine-11.23-tray.patch`, copy `systray_vitruvian.c` to `<folder>/wine-11.23/dlls/winewayland.drv/`, and `make` in
+   `<folder>/build-wine`.
 3. Build the server with `../Makefile.vitruvian`.
 4. `sh package-wine.sh <folder> <haiway-server> <dxvk-tools.zip> <dxvk-LICENSE>`
 
+
+## Program icons (11.23-2)
+
+`programicon.cpp`: before the server registers, it takes the icon out of the `.exe` named on the command line and gives it
+to its own copy (the Deskbar's icon), and saves it at full size as `~/config/cache/wine-icons/<team>.wicn` (hDesktop's).
+A program started some other way (a `.lnk`, a `.bat`) or whose `.exe` has no icon keeps Wine's.
+
+## Tray icons and menus (11.23-3)
+
+The tray icon of a Windows program is an item in the Deskbar's tray (and so in hDesktop's dock). `systray_vitruvian.c`,
+in Wine's driver, starts `vos-wine-tray` (`tray.cpp`) and talks to it through pipes: no Vitruvian library is loaded into
+Wine. The item itself is the Haiku port's `../../trayitem.cpp`. `WINE_VOS_TRAY=0` turns it off. `traytest.c` is a small
+program to try it with.
+
+The same patch has the Haiku port's popup handling, which this build did not have: menus and tooltips go where the
+program asks, also away from its windows (a tray menu), and such a menu closes on a click elsewhere. A menu that lies
+inside its program's window stays open on a click outside the program, as before.
+
+## Sharp tray icons (11.23-4)
+
+A program's tray picture is 16 x 16. `traysharp.h` (in `vos-wine-tray`) compares it with the large program icons that
+`programicon.cpp` saved (`~/config/cache/wine-icons/*.wicn`); on a match the large one is shown, with whatever the program
+drew on top (a badge) kept from the small picture. A tray picture that is not the program's icon stays as it is.
+Tried with Telegram's own icon, and with a red badge drawn on it.
+
+11.23-3 showed the thin windows around a self-drawn frame (Telegram) as a white border; fixed in the tray patch.
 
 ## Tried in a VM (software graphics)
 
 64-bit and 32-bit Notepad with Vitruvian's title bar: typing, zoom, restore, save dialog, close, Deskbar entry.
 DXVK creates devices (64 and 32 bit) and `d3dpaint.c` draws into a window.
+`traytest.exe` in the Deskbar and in hDesktop: left click, right-click menu, Quit, the icon gone afterwards.
 
 ## Not tried
 

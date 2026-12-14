@@ -1,0 +1,277 @@
+diff -urN -x systray_vitruvian.c a/dlls/winewayland.drv/Makefile.in b/dlls/winewayland.drv/Makefile.in
+--- a/dlls/winewayland.drv/Makefile.in	2026-12-14 13:56:59.162616204 +0000
++++ b/dlls/winewayland.drv/Makefile.in	2026-12-14 15:40:45.162021780 +0000
+@@ -18,6 +18,7 @@
+ 	pointer-warp-v1.xml \
+ 	relative-pointer-unstable-v1.xml \
+ 	server-decoration.xml \
++	systray_vitruvian.c \
+ 	text-input-unstable-v3.xml \
+ 	viewporter.xml \
+ 	vulkan.c \
+diff -urN -x systray_vitruvian.c a/dlls/winewayland.drv/wayland_keyboard.c b/dlls/winewayland.drv/wayland_keyboard.c
+--- a/dlls/winewayland.drv/wayland_keyboard.c	2026-11-27 20:45:50.000000000 +0000
++++ b/dlls/winewayland.drv/wayland_keyboard.c	2026-12-14 15:40:45.162021780 +0000
+@@ -837,6 +837,13 @@
+     hwnd = wl_surface_get_user_data(wl_surface);
+     TRACE("serial=%u hwnd=%p\n", serial, hwnd);
+ 
++    /* HaiWay's way to say that the user clicked outside a popup, which has no focus to lose */
++    if (!serial)
++    {
++        NtUserPostMessage(hwnd, WM_WAYLAND_DISMISS_POPUP, 0, 0);
++        return;
++    }
++
+     pthread_mutex_lock(&keyboard->mutex);
+     if (keyboard->focused_hwnd == hwnd)
+         keyboard->focused_hwnd = NULL;
+diff -urN -x systray_vitruvian.c a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+--- a/dlls/winewayland.drv/waylanddrv.h	2026-12-14 13:56:59.166616263 +0000
++++ b/dlls/winewayland.drv/waylanddrv.h	2026-12-14 15:40:45.162021780 +0000
+@@ -74,6 +74,7 @@
+     WM_WAYLAND_INIT_DISPLAY_DEVICES = WM_WINE_FIRST_DRIVER_MSG,
+     WM_WAYLAND_CONFIGURE,
+     WM_WAYLAND_SET_FOREGROUND,
++    WM_WAYLAND_DISMISS_POPUP,
+ };
+ 
+ enum wayland_surface_config_state
+@@ -470,6 +471,10 @@
+ BOOL WAYLAND_ClipCursor(const RECT *clip, BOOL reset);
+ LRESULT WAYLAND_DesktopWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+ void WAYLAND_DestroyWindow(HWND hwnd);
++LRESULT WAYLAND_NotifyIcon(HWND hwnd, UINT msg, NOTIFYICONDATAW *data);
++void WAYLAND_CleanupIcons(HWND hwnd);
++int wayland_vos_tray_fd(void);
++void wayland_vos_tray_dispatch(void);
+ BOOL WAYLAND_SetIMECompositionRect(HWND hwnd, RECT rect);
+ void WAYLAND_SetCursor(HWND hwnd, HCURSOR hcursor);
+ BOOL WAYLAND_SetCursorPos(INT x, INT y);
+diff -urN -x systray_vitruvian.c a/dlls/winewayland.drv/waylanddrv_main.c b/dlls/winewayland.drv/waylanddrv_main.c
+--- a/dlls/winewayland.drv/waylanddrv_main.c	2026-12-14 13:56:59.166616263 +0000
++++ b/dlls/winewayland.drv/waylanddrv_main.c	2026-12-14 15:40:45.162021780 +0000
+@@ -24,6 +24,8 @@
+ 
+ #include "config.h"
+ 
++#include <errno.h>
++#include <poll.h>
+ #include <stdlib.h>
+ 
+ #include "ntstatus.h"
+@@ -39,6 +41,8 @@
+     .pClipCursor = WAYLAND_ClipCursor,
+     .pDesktopWindowProc = WAYLAND_DesktopWindowProc,
+     .pDestroyWindow = WAYLAND_DestroyWindow,
++    .pNotifyIcon = WAYLAND_NotifyIcon,
++    .pCleanupIcons = WAYLAND_CleanupIcons,
+     .pSetIMECompositionRect = WAYLAND_SetIMECompositionRect,
+     .pKbdLayerDescriptor = WAYLAND_KbdLayerDescriptor,
+     .pReleaseKbdTables = WAYLAND_ReleaseKbdTables,
+@@ -108,9 +112,35 @@
+ 
+ static NTSTATUS waylanddrv_unix_read_events(void *arg)
+ {
+-    while (wl_display_dispatch_queue(process_wayland.wl_display,
+-                                     process_wayland.wl_event_queue) != -1)
+-        continue;
++    struct wl_display *display = process_wayland.wl_display;
++    struct wl_event_queue *queue = process_wayland.wl_event_queue;
++    struct pollfd pfd[2];
++
++    pfd[0].fd = wl_display_get_fd(display);
++    pfd[0].events = POLLIN;
++    /* clicks on tray items arrive on a pipe of their own (systray_vitruvian.c); poll() ignores it when there is none */
++    pfd[1].fd = wayland_vos_tray_fd();
++    pfd[1].events = POLLIN;
++
++    for (;;)
++    {
++        while (wl_display_prepare_read_queue(display, queue))
++            if (wl_display_dispatch_queue_pending(display, queue) == -1) return STATUS_UNSUCCESSFUL;
++        wl_display_flush(display);
++        pfd[0].revents = pfd[1].revents = 0;
++        if (poll(pfd, 2, -1) == -1 && errno != EINTR)
++        {
++            wl_display_cancel_read(display);
++            break;
++        }
++        if (pfd[0].revents)
++        {
++            if (wl_display_read_events(display) == -1) break;
++        }
++        else wl_display_cancel_read(display);
++        if (wl_display_dispatch_queue_pending(display, queue) == -1) break;
++        if (pfd[1].revents & POLLIN) wayland_vos_tray_dispatch();
++    }
+     /* This function only returns on a fatal error, e.g., if our connection
+      * to the Wayland server is lost. */
+     return STATUS_UNSUCCESSFUL;
+diff -urN -x systray_vitruvian.c a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
+--- a/dlls/winewayland.drv/window.c	2026-12-14 13:56:59.170616323 +0000
++++ b/dlls/winewayland.drv/window.c	2026-12-14 16:25:33.299866851 +0000
+@@ -209,6 +209,35 @@
+     NtUserSetThreadDpiAwarenessContext(context);
+ }
+ 
++/* An undecorated popup that is not managed: a menu or a tooltip. */
++static BOOL is_unmanaged_popup(struct wayland_win_data *data)
++{
++    DWORD style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
++
++    return !data->managed && !data->is_fullscreen && (style & WS_POPUP) &&
++           !(style & (WS_CAPTION|WS_THICKFRAME|WS_SYSMENU));
++}
++
++/* A menu in a window of the program's own making (Steam's tray menu): it has the styles of a window with a caption and is
++ * made active, but it draws no frame, is a topmost tool window and belongs to a window that is not shown. */
++static BOOL is_frameless_menu(struct wayland_win_data *data)
++{
++    DWORD style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
++    DWORD exstyle = NtUserGetWindowLongW(data->hwnd, GWL_EXSTYLE);
++    HWND owner = NtUserGetWindowRelative(data->hwnd, GW_OWNER);
++
++    return !data->is_fullscreen && (style & WS_POPUP) && !(style & (WS_THICKFRAME|WS_MINIMIZE)) &&
++           (exstyle & WS_EX_TOOLWINDOW) && (exstyle & WS_EX_TOPMOST) && !(exstyle & WS_EX_APPWINDOW) &&
++           EqualRect(&data->rects.client, &data->rects.window) &&
++           owner && !(NtUserGetWindowLongW(owner, GWL_STYLE) & WS_VISIBLE);
++}
++
++/* A window to show where it asks to be, and to close when the user clicks elsewhere. */
++static BOOL is_popup_menu(struct wayland_win_data *data)
++{
++    return is_unmanaged_popup(data) || is_frameless_menu(data);
++}
++
+ static BOOL wayland_win_data_create_wayland_surface(struct wayland_win_data *data, struct wayland_surface *owner_surface)
+ {
+     struct wayland_surface *surface;
+@@ -222,6 +251,18 @@
+     visible = ((NtUserGetWindowLongW(data->hwnd, GWL_STYLE) & WS_VISIBLE) == WS_VISIBLE) &&
+                (!(exstyle & WS_EX_LAYERED) || data->layered_attribs_set);
+ 
++    /* A subsurface is only shown on or next to the window it belongs to, and not at all when that one is not shown. */
++    if (owner_surface && is_popup_menu(data))
++    {
++        RECT common;
++        /* (the thin strips a program that draws its own frame puts around its window lie beside it, and stay with it) */
++        BOOL strip = data->rects.visible.right - data->rects.visible.left < 16 ||
++                     data->rects.visible.bottom - data->rects.visible.top < 16;
++        if (owner_surface->role == WAYLAND_SURFACE_ROLE_NONE ||
++            (!strip && !intersect_rect(&common, &owner_surface->window.rect, &data->rects.visible)))
++            owner_surface = NULL;
++    }
++
+     if (!visible) role = WAYLAND_SURFACE_ROLE_NONE;
+     else if (owner_surface) role = WAYLAND_SURFACE_ROLE_SUBSURFACE;
+     else role = WAYLAND_SURFACE_ROLE_TOPLEVEL;
+@@ -257,6 +298,14 @@
+         break;
+     case WAYLAND_SURFACE_ROLE_TOPLEVEL:
+         wayland_surface_make_toplevel(surface);
++        /* A top-level is put in the middle of the screen; a popup says where it belongs. */
++        if (surface->xdg_toplevel && is_popup_menu(data))
++        {
++            char app_id[64];
++            snprintf(app_id, sizeof(app_id), "wine-popup@%d,%d", (int)data->rects.visible.left,
++                     (int)data->rects.visible.top);
++            xdg_toplevel_set_app_id(surface->xdg_toplevel, app_id);
++        }
+         break;
+     case WAYLAND_SURFACE_ROLE_SUBSURFACE:
+         wayland_surface_make_subsurface(surface, owner_surface);
+@@ -410,13 +459,33 @@
+  *
+  * Check if a given window should be managed
+  */
+-static BOOL is_window_managed(HWND hwnd, UINT swp_flags, BOOL fullscreen)
++/* Whether a window of this process that has a Wayland surface is the owner hint of a window. */
++static BOOL owner_hint_has_surface(HWND owner_hint)
++{
++    struct wayland_win_data *data;
++    BOOL ret = FALSE;
++
++    if (!owner_hint) return FALSE;
++    if ((data = wayland_win_data_get(owner_hint)))
++    {
++        ret = data->wayland_surface != NULL;
++        wayland_win_data_release(data);
++    }
++    return ret;
++}
++
++static BOOL is_window_managed(HWND hwnd, UINT swp_flags, BOOL fullscreen, HWND owner_hint)
+ {
+     DWORD style, ex_style;
+ 
+     /* child windows are not managed */
+     style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+     if ((style & (WS_CHILD|WS_POPUP)) == WS_CHILD) return FALSE;
++    /* An undecorated popup with an owner (a menu, a tooltip) is not managed even when it is activated: a managed window
++     * is a top-level, which goes where the compositor likes. Qt's menus have no owner, only an owner hint. */
++    if ((style & WS_POPUP) && !(style & (WS_CAPTION|WS_THICKFRAME|WS_SYSMENU)) && !fullscreen &&
++        (NtUserGetWindowRelative(hwnd, GW_OWNER) || owner_hint_has_surface(owner_hint)) &&
++        !(NtUserGetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_APPWINDOW)) return FALSE;
+     /* activated windows are managed */
+     if (!(swp_flags & (SWP_NOACTIVATE|SWP_HIDEWINDOW))) return TRUE;
+     if (hwnd == get_active_window()) return TRUE;
+@@ -485,10 +554,22 @@
+     /* Get the managed state with win_data unlocked, as is_window_managed
+      * may need to query win_data information about other HWNDs and thus
+      * acquire the lock itself internally. */
+-    if (!(managed = is_window_managed(hwnd, swp_flags, fullscreen)) && surface) owner = owner_hint;
++    if (!(managed = is_window_managed(hwnd, swp_flags, fullscreen, owner_hint)) && surface) owner = owner_hint;
+ 
+     if (!(data = wayland_win_data_get(hwnd))) return;
+     owner_data = owner && owner != hwnd ? wayland_win_data_get(owner) : NULL;
++    /* A submenu lies beside its parent menu, where the view of a subsurface clips it: hang it on the window at the bottom
++     * of the chain instead. */
++    while (owner_data && owner_data->wayland_surface &&
++           owner_data->wayland_surface->role == WAYLAND_SURFACE_ROLE_SUBSURFACE &&
++           owner_data->wayland_surface->owner_hwnd && owner_data->wayland_surface->owner_hwnd != owner &&
++           owner_data->wayland_surface->owner_hwnd != hwnd)
++    {
++        HWND up = owner_data->wayland_surface->owner_hwnd;
++        wayland_win_data_release(owner_data);
++        owner = up;
++        owner_data = wayland_win_data_get(owner);
++    }
+     owner_surface = owner_data ? owner_data->wayland_surface : NULL;
+ 
+     data->rects = *new_rects;
+@@ -659,6 +740,24 @@
+     NtUserSetRawWindowPos(hwnd, rect, flags, FALSE);
+ }
+ 
++/* The user clicked outside all of the program's windows while a popup was open: what happens on Windows when another
++ * window becomes active. Menus end, and so do the popups that close when their program is no longer in front. */
++static void wayland_dismiss_popups(HWND hwnd)
++{
++    GUITHREADINFO info = { .cbSize = sizeof(info) };
++    HWND foreground = NtUserGetForegroundWindow();
++    DWORD process = 0;
++
++    TRACE("hwnd=%p foreground=%p\n", hwnd, foreground);
++
++    if (NtUserGetGUIThreadInfo(GetCurrentThreadId(), &info) && info.hwndCapture)
++        NtUserMessageCall(info.hwndCapture, WM_CANCELMODE, 0, 0, 0, NtUserSendNotifyMessage, FALSE);
++    NtUserMessageCall(hwnd, WM_CANCELMODE, 0, 0, 0, NtUserSendNotifyMessage, FALSE);
++
++    if (foreground && NtUserGetWindowThread(foreground, &process) && process == GetCurrentProcessId())
++        NtUserSetForegroundWindow(NtUserGetDesktopWindow());
++}
++
+ /**********************************************************************
+  *           WAYLAND_WindowMessage
+  */
+@@ -675,6 +774,9 @@
+     case WM_WAYLAND_SET_FOREGROUND:
+         NtUserSetForegroundWindowInternal(hwnd);
+         return 0;
++    case WM_WAYLAND_DISMISS_POPUP:
++        wayland_dismiss_popups(hwnd);
++        return 0;
+     default:
+         FIXME("got window msg %x hwnd %p wp %lx lp %lx\n", msg, hwnd, (long)wp, lp);
+         return 0;

@@ -1,12 +1,13 @@
 #!/bin/sh
 # Packages what build-wine.sh built, with HaiWay, as vos-wine_<version>_amd64.deb.
 #   sh package-wine.sh <build folder> <haiway-server> <dxvk-tools.zip> <dxvk-LICENSE>
-# The build folder is build-wine.sh's, after the title bar patch (wine-11.23-native-titlebar.patch) and another make.
+# The build folder is build-wine.sh's, after the title bar patch (wine-11.23-native-titlebar.patch), the tray patch
+# (wine-11.23-tray.patch, with systray_vitruvian.c copied into dlls/winewayland.drv), then another make.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(cd "$1" && pwd)
 server=$(realpath "$2"); dxvk=$(realpath "$3"); dxvk_license=$(realpath "$4")
-ver=11.23-1
+ver=11.23-4
 vos=$(dpkg-query -W -f='${Version}' vos)
 root=$(mktemp -d)
 tmp=$(mktemp -d)
@@ -38,6 +39,9 @@ i686-w64-mingw32-strip --strip-unneeded "$root$P"/lib/wine/i386-windows/*.dll "$
 
 install -Dm755 "$server" "$root/system/lib/vos-wine/haiway-server"
 install -Dm755 "$here/vos-wine" "$root/usr/bin/vos-wine"
+# the tray icons of Windows programs: the program Wine's driver starts, and the item it puts into the Deskbar
+sh "$here/build-tray.sh" "$tmp/tray"
+install -m755 "$tmp/tray/vos-wine-tray" "$tmp/tray/winetrayitem" "$root/system/lib/vos-wine/"
 d="$root/usr/share/doc/vos-wine"
 install -Dm644 "$W/wine-11.23/COPYING.LIB" "$d/COPYING.LIB"
 install -Dm644 "$W/mimalloc-2.2.4/LICENSE" "$d/mimalloc-LICENSE"
@@ -48,7 +52,9 @@ mkdir -p "$root/DEBIAN"
 cat > "$root/DEBIAN/postinst" <<'END'
 #!/bin/sh
 # a .deb carries no file attributes, and icons and signatures are looked up in them: copied from the resources
-resattr -O -o /system/lib/vos-wine/haiway-server /system/lib/vos-wine/haiway-server || true
+for f in haiway-server vos-wine-tray winetrayitem; do
+	resattr -O -o /system/lib/vos-wine/$f /system/lib/vos-wine/$f || true
+done
 END
 chmod 755 "$root/DEBIAN/postinst"
 cat > "$root/DEBIAN/control" <<EOC
@@ -59,7 +65,7 @@ Maintainer: ablyssx74
 Section: otherosfs
 Priority: optional
 Installed-Size: $(du -sk "$root" | cut -f1)
-Depends: vos (= $vos), libc6, libfreetype6, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbregistry0, libegl1, libgl1, libvulkan1, libunwind8, libudev1, libdbus-1-3, libpulse0, libasound2t64, libgnutls30t64, libsdl2-2.0-0, libpcap0.8t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0
+Depends: vos (= $vos), libc6, libfreetype6, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbregistry0, libegl1, libgl1, libvulkan1, libunwind8, libudev1, libdbus-1-3, libpulse0, libasound2t64, libgnutls30t64, libsdl2-2.0-0, libpcap0.8t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libpng16-16t64
 Recommends: mesa-vulkan-drivers, gstreamer1.0-plugins-good
 Description: Windows programs on Vitruvian (Wine 11.23 with HaiWay)
  Wine 11.23 with mimalloc, DXVK and fixes from the Haiku port, showing its windows as Vitruvian's own through the

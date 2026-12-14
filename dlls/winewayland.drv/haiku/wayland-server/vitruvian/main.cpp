@@ -33,6 +33,7 @@
 #include "HaikuSeat.h"
 #include "HaikuTextInput.h"
 #include "HaikuServerDecoration.h"
+#include "programicon.h"
 
 struct wl_display *gDisplay;
 ServerHandler gServerHandler;
@@ -165,6 +166,7 @@ static int Toplevels()
 int main(int argc, char **argv)
 {
 	signal(SIGPIPE, SIG_IGN);
+	UseProgramIcon(argc, argv);
 	new Application(Signature(argv[0]).String());
 
 	gWaylandLooper = new BLooper("wayland", B_DISPLAY_PRIORITY);

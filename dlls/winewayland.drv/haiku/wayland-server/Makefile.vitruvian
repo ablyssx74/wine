@@ -1,5 +1,5 @@
-# HaiWay as a Wayland server of its own on Vitruvian (make -f Makefile.vitruvian). Needs libwayland-dev and
-# wayland-protocols.
+# HaiWay as a Wayland server of its own on Vitruvian (make -f Makefile.vitruvian). Needs libwayland-dev,
+# wayland-protocols and libpng-dev.
 OUT := out-vitruvian
 GEN := $(OUT)/gen
 WP := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
@@ -22,9 +22,10 @@ CPP_NAMES = Wayland XdgShell PresentationTime Viewporter XdgActivationV1 TextInp
 CXXFLAGS = -std=c++20 -O2 -g -w -fPIC -I. -I$(GEN) -I$(VOS_HEADERS)/shared -I$(VOS_HEADERS)/app \
 	-I$(VOS_HEADERS)/interface -I$(VOS_HEADERS)/system \
 	-I$(VOS_HEADERS)/system/arch/x86_64 $$(pkg-config --cflags vos wayland-server)
-LIBS = $$(pkg-config --libs vos wayland-server) -lbe -ltranslation -lgame -lpthread
+LIBS = $$(pkg-config --libs vos wayland-server) -lbe -ltranslation -lgame -lpng -lpthread
 
 OBJS = $(SRCS:%.cpp=$(OUT)/obj/%.o) $(CPP_NAMES:%=$(OUT)/obj/gen-%.o)
+OBJS += $(OUT)/obj/programicon.o
 C_OBJS = $(patsubst %.xml,$(OUT)/obj/%-protocol.o,$(notdir $(XML)))
 
 all: $(OUT)/haiway-server
@@ -50,6 +51,9 @@ $(OUT)/obj/%-protocol.o: $(GEN)/.stamp
 
 $(OUT)/obj/gen-%.o: $(GEN)/.stamp WlResource.h
 	$(CXX) $(CXXFLAGS) -c $(GEN)/$*.cpp -o $@
+
+$(OUT)/obj/programicon.o: vitruvian/programicon.cpp vitruvian/programicon.h $(GEN)/.stamp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(OUT)/obj/main.o: vitruvian/main.cpp $(GEN)/.stamp $(wildcard *.h)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
