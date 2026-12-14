@@ -763,6 +763,10 @@ void HaikuDataDevice::ClipboardWatcher::MessageReceived(BMessage *msg)
 	return BHandler::MessageReceived(msg);
 }
 
+#ifdef __VOS__
+std::vector<HaikuDataDevice*> HaikuDataDevice::sDevices;
+#endif
+
 HaikuDataDevice::HaikuDataDevice()
 	: fClipboardWatcher(this)
 {}
@@ -779,6 +783,10 @@ HaikuDataDevice *HaikuDataDevice::Create(struct wl_client *client, uint32_t vers
 	}
 	dataDevice->fSeat = HaikuSeat::FromResource(seat);
 	dataDevice->fSeat->GetGlobal()->fDataDevice = dataDevice;
+#ifdef __VOS__
+	dataDevice->fSeatGlobal = dataDevice->fSeat->GetGlobal();
+	sDevices.push_back(dataDevice);
+#endif
 
 	AppKitPtrs::LockedPtr(&gServerHandler)->Looper()->AddHandler(&dataDevice->fClipboardWatcher);
 	be_clipboard->StartWatching(BMessenger(&dataDevice->fClipboardWatcher));
@@ -789,6 +797,18 @@ HaikuDataDevice *HaikuDataDevice::Create(struct wl_client *client, uint32_t vers
 HaikuDataDevice::~HaikuDataDevice()
 {
 	CancelDrag();
+#ifdef __VOS__
+	// Each Windows process is a client of its own and they come and go: the seat must not keep one that is gone (the next
+	// click after it did crashed the server, as when an installer had ended and started its program).
+	for (auto it = sDevices.begin(); it != sDevices.end(); ++it) {
+		if (*it == this) {
+			sDevices.erase(it);
+			break;
+		}
+	}
+	if (fSeatGlobal != NULL && fSeatGlobal->fDataDevice == this)
+		fSeatGlobal->fDataDevice = sDevices.empty() ? NULL : sDevices.back();
+#endif
 	be_clipboard->StopWatching(BMessenger(&fClipboardWatcher));
 	AppKitPtrs::LockedPtr(&gServerHandler)->Looper()->RemoveHandler(&fClipboardWatcher);
 }

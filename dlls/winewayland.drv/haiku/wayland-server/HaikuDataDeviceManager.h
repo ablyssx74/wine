@@ -12,6 +12,7 @@
 
 class HaikuSeat;
 class HaikuDataDevice;
+class HaikuSeatGlobal;
 
 class HaikuDataSource: public WlDataSource {
 private:
@@ -60,6 +61,12 @@ private:
 	friend class HaikuDataOffer;
 
 	HaikuSeat *fSeat{};
+#ifdef __VOS__
+	// the seat's global, which lasts as long as the server (fSeat goes with its client, perhaps before this)
+	HaikuSeatGlobal *fSeatGlobal{};
+	// every one alive, the newest last: the seat uses one of them
+	static std::vector<HaikuDataDevice*> sDevices;
+#endif
 	HaikuDataSource *fDataSource{};
 	bool fDropPending = false;
 	BMessage fLastDragMessage;

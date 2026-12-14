@@ -8,11 +8,24 @@ Released as `vos-wine` 11.23-4 (tag `vitruvian-11.23-4`).
 1. Put `wine-11.23.tar.xz`, `mimalloc-2.2.4.tar.gz` and `wine-11.23-linux.patch` (from the Arch package's folder) in one
    folder, and run `sh build-wine.sh <folder>`.
 2. `patch -d <folder>/wine-11.23 -Np1 < wine-11.23-native-titlebar.patch`, then the same with
-   `wine-11.23-tray.patch`, copy `systray_vitruvian.c` to `<folder>/wine-11.23/dlls/winewayland.drv/`, and `make` in
+   `wine-11.23-tray.patch` and `wine-11.23-steam.patch`, copy `systray_vitruvian.c` to `<folder>/wine-11.23/dlls/winewayland.drv/`, and `make` in
    `<folder>/build-wine`.
 3. Build the server with `../Makefile.vitruvian`.
 4. `sh package-wine.sh <folder> <haiway-server> <dxvk-tools.zip> <dxvk-LICENSE>`
 
+
+## Steam (11.23-7)
+
+`wine-11.23-steam.patch`:
+- the Haiku port's surfaces for windows of another process (`win32u`: `dce.c`, `cursoricon.c`), without which Steam's
+  windows stay black: its GPU process draws into the window of another;
+- `create_remote_surface()` no longer takes the lock its caller already holds. Haiku lets that pass, Linux stops the
+  thread for ever (the Haiku tree has the same line);
+- `ntdll` gives `steam.exe` `-cef-disable-gpu -cef-disable-gpu-compositing -no-cef-sandbox`; `WINE_STEAM_GPU=1` leaves
+  them out.
+
+In the server: the seat no longer keeps the data device of a client that has gone (it crashed at the next click), and the
+server does not leave while a program without a window is still connected (Steam restarting itself).
 
 ## Program icons (11.23-2)
 

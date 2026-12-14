@@ -276,6 +276,27 @@ static void RunAgain(const char *server)
 	execv("/usr/bin/vos-wine", args.data());
 }
 
+// Whether a client is connected that is not one of Wine's own background processes (the desktop and services it starts
+// by itself stay as long as any Windows program does, another server's included).
+static bool ProgramConnected()
+{
+	struct wl_client *client;
+	wl_client_for_each(client, wl_display_get_client_list(gDisplay)) {
+		pid_t pid = 0;
+		wl_client_get_credentials(client, &pid, NULL, NULL);
+		char path[64], command[64] = {};
+		snprintf(path, sizeof(path), "/proc/%d/cmdline", (int)pid);
+		FILE *file = fopen(path, "r");
+		if (file == NULL)
+			continue;
+		const size_t length = fread(command, 1, sizeof(command) - 1, file);
+		fclose(file);
+		if (length > 0 && strncasecmp(command, "C:\\windows\\system32\\", 20) != 0)
+			return true;
+	}
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	signal(SIGPIPE, SIG_IGN);
@@ -344,7 +365,15 @@ int main(int argc, char **argv)
 		}
 		if (windows)
 			lastBusy = system_time();
-		else if (system_time() - lastBusy > 5000000)
-			return 0;
+		else if (system_time() - lastBusy > 5000000) {
+			// A program may still be there with no window up: Steam starts itself anew and takes longer than this to
+			// show one, and leaving then ended it.
+			gServerHandler.LockLooper();
+			const bool connected = ProgramConnected();
+			gServerHandler.UnlockLooper();
+			if (!connected)
+				return 0;
+			lastBusy = system_time();
+		}
 	}
 }
