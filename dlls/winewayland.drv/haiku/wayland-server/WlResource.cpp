@@ -5,7 +5,11 @@
 
 void WlResource::Destructor(struct wl_resource *resource)
 {
+#ifdef __VOS__
+		WlResource::FromResource(resource)->ResourceGone();
+#else
 		delete WlResource::FromResource(resource);
+#endif
 }
 
 int WlResource::Dispatcher(const void *impl, void *resource, uint32_t opcode, const struct wl_message *message, union wl_argument *args)

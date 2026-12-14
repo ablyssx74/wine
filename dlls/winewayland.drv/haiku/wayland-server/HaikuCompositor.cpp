@@ -1076,6 +1076,10 @@ void HaikuSurface::HandleCommit()
 					fState.buffer->SendRelease();
 				}
 				fState.buffer = fPendingState.buffer;
+#ifdef __VOS__
+				if (fState.buffer != NULL)
+					fState.buffer->Sync();
+#endif
 				break;
 			case fieldOffset:
 				fState.dx = fPendingState.dx;

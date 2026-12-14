@@ -10,6 +10,13 @@ private:
 
 public:
 	virtual ~WlResource() = default;
+#ifdef __VOS__
+	// the resource is being destroyed
+	virtual void ResourceGone() {delete this;}
+protected:
+	void DropResource() {fResource = NULL;}
+public:
+#endif
 	bool Init(struct wl_client *wl_client, uint32_t version, uint32_t id);
 	void Destroy();
 	virtual const struct wl_interface *Interface() const = 0;

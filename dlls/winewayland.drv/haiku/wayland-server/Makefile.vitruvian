@@ -1,0 +1,67 @@
+# HaiWay as a Wayland server of its own on Vitruvian (make -f Makefile.vitruvian). Needs libwayland-dev and
+# wayland-protocols.
+OUT := out-vitruvian
+GEN := $(OUT)/gen
+WP := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
+WL := $(shell pkg-config --variable=pkgdatadir wayland-server)
+VOS_HEADERS ?= ../../../../../snaketracker/headers/private
+
+XML = $(WP)/stable/xdg-shell/xdg-shell.xml $(WP)/stable/presentation-time/presentation-time.xml \
+	$(WP)/stable/viewporter/viewporter.xml $(WP)/staging/xdg-activation/xdg-activation-v1.xml \
+	$(WP)/unstable/text-input/text-input-unstable-v3.xml $(WP)/unstable/relative-pointer/relative-pointer-unstable-v1.xml \
+	$(WP)/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml protocols/pointer-warp-v1.xml \
+	protocols/server-decoration.xml
+
+SRCS = main.cpp WlResource.cpp WlGlobal.cpp HaikuShm.cpp HaikuCompositor.cpp HaikuSubcompositor.cpp \
+	HaikuViewporter.cpp HaikuXdgShell.cpp HaikuXdgPositioner.cpp HaikuXdgSurface.cpp HaikuXdgToplevel.cpp \
+	HaikuXdgPopup.cpp HaikuPopupWatch.cpp HaikuServerDecoration.cpp HaikuOutput.cpp HaikuSeat.cpp \
+	HaikuPointerExtras.cpp HaikuTextInput.cpp XkbKeymap.cpp HaikuDataDeviceManager.cpp
+CPP_NAMES = Wayland XdgShell PresentationTime Viewporter XdgActivationV1 TextInputUnstableV3 RelativePointerUnstableV1 \
+	PointerConstraintsUnstableV1 PointerWarpV1 ServerDecoration
+
+CXXFLAGS = -std=c++20 -O2 -g -w -fPIC -I. -I$(GEN) -I$(VOS_HEADERS)/shared -I$(VOS_HEADERS)/app \
+	-I$(VOS_HEADERS)/interface -I$(VOS_HEADERS)/system \
+	-I$(VOS_HEADERS)/system/arch/x86_64 $$(pkg-config --cflags vos wayland-server)
+LIBS = $$(pkg-config --libs vos wayland-server) -lbe -ltranslation -lgame -lpthread
+
+OBJS = $(SRCS:%.cpp=$(OUT)/obj/%.o) $(CPP_NAMES:%=$(OUT)/obj/gen-%.o)
+C_OBJS = $(patsubst %.xml,$(OUT)/obj/%-protocol.o,$(notdir $(XML)))
+
+all: $(OUT)/haiway-server
+
+$(GEN)/.stamp: vitruvian/gen-cpp.py
+	mkdir -p $(GEN) $(OUT)/obj
+	set -e; for x in $(XML); do n=$$(basename $$x .xml); \
+		wayland-scanner private-code $$x $(GEN)/$$n-protocol.c; \
+		wayland-scanner server-header $$x $(GEN)/$$n-protocol.h; done
+	set -e; for pair in Wayland:$(WL)/wayland.xml XdgShell:$(WP)/stable/xdg-shell/xdg-shell.xml \
+		PresentationTime:$(WP)/stable/presentation-time/presentation-time.xml \
+		Viewporter:$(WP)/stable/viewporter/viewporter.xml \
+		XdgActivationV1:$(WP)/staging/xdg-activation/xdg-activation-v1.xml \
+		TextInputUnstableV3:$(WP)/unstable/text-input/text-input-unstable-v3.xml \
+		RelativePointerUnstableV1:$(WP)/unstable/relative-pointer/relative-pointer-unstable-v1.xml \
+		PointerConstraintsUnstableV1:$(WP)/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml \
+		PointerWarpV1:protocols/pointer-warp-v1.xml ServerDecoration:protocols/server-decoration.xml; do \
+		python3 vitruvian/gen-cpp.py $${pair#*:} $(GEN)/$${pair%%:*}; done
+	touch $@
+
+$(OUT)/obj/%-protocol.o: $(GEN)/.stamp
+	gcc -O2 -fPIC -c $(GEN)/$*-protocol.c -o $@
+
+$(OUT)/obj/gen-%.o: $(GEN)/.stamp WlResource.h
+	$(CXX) $(CXXFLAGS) -c $(GEN)/$*.cpp -o $@
+
+$(OUT)/obj/main.o: vitruvian/main.cpp $(GEN)/.stamp $(wildcard *.h)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/obj/%.o: %.cpp $(GEN)/.stamp $(wildcard *.h)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/icon.rsrc: vitruvian/wine.hvif
+	mkdir -p $(OUT)
+	python3 -c "import sys; d = open(sys.argv[1], 'rb').read(); print('resource vector_icon array { \$$\"%s\" };' % d.hex().upper())" $< > $(OUT)/icon.rdef
+	rc -o $@ $(OUT)/icon.rdef
+
+$(OUT)/haiway-server: $(OBJS) $(C_OBJS) $(OUT)/icon.rsrc
+	$(CXX) -o $@ $(OBJS) $(C_OBJS) $(LIBS)
+	xres -o $@ $(OUT)/icon.rsrc

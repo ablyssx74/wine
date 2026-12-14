@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs a Windows program on Vitruvian:  vos-wine program.exe [arguments...]
+# Each program gets a window server of its own, a copy of haiway-server named after it, which is what the Deskbar lists.
+server=${HAIWAY_SERVER:-/system/lib/vos-wine/haiway-server}
+[ $# -gt 0 ] || set -- explorer
+name=${1##*[/\\]}
+name=$(printf %s "${name%.*}" | tr -c 'A-Za-z0-9 _.+-' _)
+case $name in ''|.*) name=Wine ;; esac
+name=$(printf %s "$name" | sed 's/^./\U&/')
+dir=${XDG_CACHE_HOME:-$HOME/.cache}/vos-wine
+mkdir -p "$dir" || exit 1
+if ! cmp -s "$server" "$dir/$name"; then
+	# a new file, since one that is running cannot be written
+	cp "$server" "$dir/$name.new" && mv -f "$dir/$name.new" "$dir/$name" || exit 1
+fi
+resattr -O -o "$dir/$name" "$dir/$name" >/dev/null 2>&1
+exec "$dir/$name" wine "$@"

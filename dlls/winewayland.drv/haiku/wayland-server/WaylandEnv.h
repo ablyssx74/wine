@@ -5,6 +5,10 @@
 #include <Looper.h>
 
 
+#ifdef __VOS__
+extern struct wl_display *gDisplay;
+#endif
+
 class WaylandEnv {
 private:
 	BHandler *fHandler;
@@ -30,6 +34,9 @@ public:
 
 	inline ~WaylandEnv()
 	{
+#ifdef __VOS__
+		wl_display_flush_clients(gDisplay);		// send the events just made
+#endif
 		gServerHandler.UnlockLooper();
 		fHandler->LockLooper();
 

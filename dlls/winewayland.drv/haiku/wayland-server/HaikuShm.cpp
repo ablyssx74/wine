@@ -4,10 +4,11 @@
 #include <string.h>
 
 #include <OS.h>
+#ifndef __VOS__
 #include <syscalls.h>
 #include <vm_defs.h>
+#endif
 
-extern const struct wl_interface wl_shm_interface;
 
 
 enum {
@@ -79,13 +80,50 @@ void HaikuShmPool::HandleCreateBuffer(uint32_t id, int32_t offset, int32_t width
 		return;
 	}
 	buffer->fAreaRef = fAreaRef;
+#ifdef __VOS__
+	if (!fAreaRef.IsSet() || offset < 0 || width <= 0 || height <= 0 || stride < width * 4
+			|| (uint64)offset + (uint64)stride * height > fAreaRef->Length()) {
+		wl_resource_post_error(ToResource(), HaikuShm::errorInvalidStride, "buffer outside the pool");
+		return;
+	}
+	buffer->fOffset = offset;
+	buffer->fStride = stride;
+	buffer->fHeight = height;
+	buffer->fBitmap.emplace(BRect(0, 0, width - 1, height - 1), 0, colorSpace);
+#else
 	buffer->fBitmap.emplace(fAreaRef->Area(), offset, BRect(0, 0, width - 1, height - 1), 0, colorSpace, stride);
+#endif
 	if (buffer->fBitmap.value().InitCheck() < B_OK) {
 		wl_resource_post_error(ToResource(), HaikuShm::errorInvalidFormat, "failed to create BBitmap: %s", strerror(buffer->fBitmap.value().InitCheck()));
 		return;
 	}
 }
 
+#ifdef __VOS__
+void HaikuShmPool::Remap(int32_t size)
+{
+	void *memory = size > 0 ? mmap(NULL, size, PROT_READ, MAP_SHARED, fFd.Get(), 0) : MAP_FAILED;
+	if (memory == MAP_FAILED) {
+		wl_resource_post_error(ToResource(), HaikuShm::errorInvalidFd, "failed mmap fd %d", fFd.Get());
+		return;
+	}
+	fAreaRef.SetTo(new(std::nothrow) HaikuShmAreaRef(memory, size), true);
+	fSize = size;
+}
+
+void HaikuShmBuffer::Sync()
+{
+	if (!fBitmap.has_value() || fBitmap->InitCheck() != B_OK)
+		return;
+	const uint8 *from = fAreaRef->Memory() + fOffset;
+	uint8 *to = (uint8*)fBitmap->Bits();
+	int32 row = fBitmap->BytesPerRow();
+	size_t length = min_c(row, fStride);
+	for (int32 y = 0; y < fHeight; y++)
+		memcpy(to + y * row, from + y * fStride, length);
+}
+
+#else
 void HaikuShmPool::Remap(int32_t size)
 {
 #if 0
@@ -121,6 +159,7 @@ void HaikuShmPool::Remap(int32_t size)
 	fSize = size;
 }
 
+#endif
 void HaikuShmPool::HandleResize(int32_t size)
 {
 	Remap(size);
