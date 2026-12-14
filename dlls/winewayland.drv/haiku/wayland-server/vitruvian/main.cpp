@@ -12,10 +12,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <new>
+#include <string>
+#include <vector>
 
 #include <Application.h>
 #include <Looper.h>
+#include <MessageFilter.h>
 #include <String.h>
 
 #include <wayland-server-core.h>
@@ -163,11 +167,127 @@ static int Toplevels()
 	return count;
 }
 
+// Shutdown and reboot. The registrar asks every application to quit: a "no", or no answer in 3 seconds, stops it (or gets the
+// server killed, and unsaved work with it). Windows programs are asked the way Windows asks them, so that they can save and
+// close; the answer is yes only if all of them agreed in time. A program that shows a question of its own stays, with the
+// question, and the shutdown is called off.
+static std::atomic<bool> gProgramRunning(false);
+static std::atomic<pid_t> gEnder(-1);
+static std::atomic<int> gEnderStatus(0);
+static bool gIsWine = false;
+static BString gWine;	// the folder of Wine's programs, with its slash
+
+static bool EndSession()
+{
+	// (one that is still waiting for an answer from the last time is waited for again)
+	if (gEnder < 0) {
+		pid_t child = fork();
+		if (child == 0) {
+			// Once all windows have agreed, the Wine server is stopped in its orderly way, which writes the registry.
+			// (not "wineboot --kill": the server crashes then, and what was set since its last save is lost)
+			BString wineboot(gWine), wineserver(gWine);
+			wineboot << "wineboot";
+			wineserver << "wineserver";
+			execl("/bin/sh", "sh", "-c", "\"$0\" --end-session --shutdown || exit 1; \"$1\" -k2; exit 0",
+				wineboot.String(), wineserver.String(), (char*)NULL);
+			_exit(127);
+		}
+		if (child < 0)
+			return false;
+		gEnder = child;
+	}
+	for (bigtime_t until = system_time() + 2500000; gEnder >= 0 && system_time() < until;)
+		snooze(10000);
+	return gEnder < 0 && WIFEXITED(gEnderStatus) && WEXITSTATUS(gEnderStatus) == 0;
+}
+
+static filter_result ShutdownRequest(BMessage *message, BHandler **, BMessageFilter *)
+{
+	bool shutdown = false;
+	if (!gIsWine || message->FindBool("_shutdown_", &shutdown) != B_OK || !shutdown)
+		return B_DISPATCH_MESSAGE;
+
+	gServerHandler.LockLooper();
+	// (asked after another program's server has ended the session: a second wineboot would only start Wine again)
+	bool gone = !gProgramRunning && Toplevels() == 0;
+	gServerHandler.UnlockLooper();
+	bool agreed = gone || EndSession();
+
+	BMessage reply(B_REPLY);
+	reply.AddBool("result", agreed);
+	reply.AddInt32("thread", be_app->Thread());
+	message->SendReply(&reply);
+	if (agreed)
+		_exit(0);
+	return B_SKIP_MESSAGE;
+}
+
+// "/usr/lib/vos-wine/bin/wine" -> "/usr/lib/vos-wine/bin/", "wine" -> "" from the PATH, which sh takes as well
+static void FindWine(const char *wine)
+{
+	const char *slash = strrchr(wine, '/');
+	const char *name = slash != NULL ? slash + 1 : wine;
+	if (strcmp(name, "wine") == 0) {
+		gWine.SetTo(wine, name - wine);
+		gIsWine = true;
+	}
+}
+
+// What this server was started for is kept beside it (<server>.run: the folder, then vos-wine's arguments, each ended by a
+// 0). A server started with nothing to run, from the dock or from the Deskbar's recent programs, is the copy named after a
+// program: it runs that program again, through vos-wine, which sets up what the program needs.
+static void RememberProgram(const char *server, int count, char **args)
+{
+	char folder[B_PATH_NAME_LENGTH];
+	FILE *file = getcwd(folder, sizeof(folder)) != NULL ? fopen((BString(server) << ".run").String(), "w") : NULL;
+	if (file == NULL)
+		return;
+	fwrite(folder, 1, strlen(folder) + 1, file);
+	for (int i = 0; i < count; i++)
+		fwrite(args[i], 1, strlen(args[i]) + 1, file);
+	fclose(file);
+}
+
+static void RunAgain(const char *server)
+{
+	FILE *file = fopen((BString(server) << ".run").String(), "r");
+	if (file == NULL)
+		return;
+	std::vector<std::string> saved;
+	std::string one;
+	for (int c; (c = fgetc(file)) != EOF;) {
+		if (c != 0) {
+			one += (char)c;
+			continue;
+		}
+		saved.push_back(one);
+		one.clear();
+	}
+	fclose(file);
+	if (saved.size() < 2)
+		return;
+	std::vector<char*> args = {(char*)"vos-wine"};
+	for (size_t i = 1; i < saved.size(); i++)
+		args.push_back((char*)saved[i].c_str());
+	args.push_back(NULL);
+	if (chdir(saved[0].c_str()) != 0)
+		chdir("/");
+	// (the same process goes on as the server again, so whoever started it still knows it)
+	execv("/usr/bin/vos-wine", args.data());
+}
+
 int main(int argc, char **argv)
 {
 	signal(SIGPIPE, SIG_IGN);
+	if (argc == 1)
+		RunAgain(argv[0]);
 	UseProgramIcon(argc, argv);
 	new Application(Signature(argv[0]).String());
+	if (argc > 1)
+		FindWine(argv[1]);
+	if (gIsWine && argc > 2)
+		RememberProgram(argv[0], argc - 2, argv + 2);
+	be_app->AddCommonFilter(new BMessageFilter(B_QUIT_REQUESTED, ShutdownRequest));
 
 	gWaylandLooper = new BLooper("wayland", B_DISPLAY_PRIORITY);
 	gWaylandLooper->AddHandler(&gServerHandler);
@@ -190,9 +310,10 @@ int main(int argc, char **argv)
 	printf("haiway-server: WAYLAND_DISPLAY=%s\n", socket);
 	fflush(stdout);
 
+	setenv("WAYLAND_DISPLAY", socket, 1);
 	pid_t program = argc > 1 ? fork() : -1;
+	gProgramRunning = program > 0;
 	if (program == 0) {
-		setenv("WAYLAND_DISPLAY", socket, 1);
 		execvp(argv[1], argv + 1);
 		perror(argv[1]);
 		_exit(127);
@@ -211,9 +332,15 @@ int main(int argc, char **argv)
 		wl_display_flush_clients(gDisplay);
 		bool windows = program > 0 || argc <= 1 || Toplevels() > 0;
 		gServerHandler.UnlockLooper();
-		for (pid_t ended; (ended = waitpid(-1, NULL, WNOHANG)) > 0;) {
-			if (ended == program)
+		int status;
+		for (pid_t ended; (ended = waitpid(-1, &status, WNOHANG)) > 0;) {
+			if (ended == program) {
 				program = -1;
+				gProgramRunning = false;
+			} else if (ended == gEnder) {
+				gEnderStatus = status;
+				gEnder = -1;
+			}
 		}
 		if (windows)
 			lastBusy = system_time();

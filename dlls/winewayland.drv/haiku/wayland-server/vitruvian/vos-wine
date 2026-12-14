@@ -3,11 +3,16 @@
 # Each program gets a window server of its own, a copy of haiway-server named after it, which is what the Deskbar lists.
 server=${HAIWAY_SERVER:-/system/lib/vos-wine/haiway-server}
 [ $# -gt 0 ] || set -- explorer
-name=${1##*[/\\]}
+# (the Deskbar name comes from the file that "start" opens, not from "start")
+file=$1
+case $1 in start) for file in "$@"; do :; done ;; esac
+name=${file##*[/\\]}
 name=$(printf %s "${name%.*}" | tr -c 'A-Za-z0-9 _.+-' _)
 case $name in ''|.*) name=Wine ;; esac
 name=$(printf %s "$name" | sed 's/^./\U&/')
 dir=${XDG_CACHE_HOME:-$HOME/.cache}/vos-wine
+# (HaiWay's socket goes there, and not everything that starts a program passes it on)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 mkdir -p "$dir" || exit 1
 if ! cmp -s "$server" "$dir/$name"; then
 	# a new file, since one that is running cannot be written
