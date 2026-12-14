@@ -14,4 +14,9 @@ if ! cmp -s "$server" "$dir/$name"; then
 	cp "$server" "$dir/$name.new" && mv -f "$dir/$name.new" "$dir/$name" || exit 1
 fi
 resattr -O -o "$dir/$name" "$dir/$name" >/dev/null 2>&1
-exec "$dir/$name" wine "$@"
+# our own Wine (/usr/lib/vos-wine) if it is there, otherwise the system's
+wine=/usr/lib/vos-wine/bin/wine
+[ -x "$wine" ] || wine=wine
+# HaiWay takes pictures from main memory only: without this a graphics card could not hand its frames over
+export MESA_VK_WSI_DEBUG="${MESA_VK_WSI_DEBUG:-sw}"
+exec "$dir/$name" "${VOS_WINE:-$wine}" "$@"

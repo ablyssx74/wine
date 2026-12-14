@@ -1,0 +1,338 @@
+diff -urN a/dlls/winewayland.drv/Makefile.in b/dlls/winewayland.drv/Makefile.in
+--- a/dlls/winewayland.drv/Makefile.in	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/Makefile.in	2026-12-14 08:27:48.919844737 -0500
+@@ -17,6 +17,7 @@
+ 	pointer-constraints-unstable-v1.xml \
+ 	pointer-warp-v1.xml \
+ 	relative-pointer-unstable-v1.xml \
++	server-decoration.xml \
+ 	text-input-unstable-v3.xml \
+ 	viewporter.xml \
+ 	vulkan.c \
+diff -urN a/dlls/winewayland.drv/server-decoration.xml b/dlls/winewayland.drv/server-decoration.xml
+--- a/dlls/winewayland.drv/server-decoration.xml	1969-12-31 19:00:00.000000000 -0500
++++ b/dlls/winewayland.drv/server-decoration.xml	2026-12-14 08:27:48.919516336 -0500
+@@ -0,0 +1,94 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="server_decoration">
++  <copyright><![CDATA[
++    Copyright (C) 2015 Martin Gräßlin
++
++    This program is free software: you can redistribute it and/or modify
++    it under the terms of the GNU Lesser General Public License as published by
++    the Free Software Foundation, either version 2.1 of the License, or
++    (at your option) any later version.
++
++    This program is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU Lesser General Public License for more details.
++
++    You should have received a copy of the GNU Lesser General Public License
++    along with this program.  If not, see <http://www.gnu.org/licenses/>.
++  ]]></copyright>
++  <interface  name="org_kde_kwin_server_decoration_manager" version="1">
++      <description summary="Server side window decoration manager">
++        This interface allows to coordinate whether the server should create
++        a server-side window decoration around a wl_surface representing a
++        shell surface (wl_shell_surface or similar). By announcing support
++        for this interface the server indicates that it supports server
++        side decorations.
++      </description>
++      <request name="create">
++        <description summary="Create a server-side decoration object for a given surface">
++            When a client creates a server-side decoration object it indicates
++            that it supports the protocol. The client is supposed to tell the
++            server whether it wants server-side decorations or will provide
++            client-side decorations.
++
++            If the client does not create a server-side decoration object for
++            a surface the server interprets this as lack of support for this
++            protocol and considers it as client-side decorated. Nevertheless a
++            client-side decorated surface should use this protocol to indicate
++            to the server that it does not want a server-side deco.
++        </description>
++        <arg name="id" type="new_id" interface="org_kde_kwin_server_decoration"/>
++        <arg name="surface" type="object" interface="wl_surface"/>
++      </request>
++      <enum name="mode">
++            <description summary="Possible values to use in request_mode and the event mode."/>
++            <entry name="None" value="0" summary="Undecorated: The surface is not decorated at all, neither server nor client-side. An example is a popup surface which should not be decorated."/>
++            <entry name="Client" value="1" summary="Client-side decoration: The decoration is part of the surface and the client."/>
++            <entry name="Server" value="2" summary="Server-side decoration: The server embeds the surface into a decoration frame."/>
++      </enum>
++      <event name="default_mode">
++          <description summary="The default mode used on the server">
++              This event is emitted directly after binding the interface. It contains
++              the default mode for the decoration. When a new server decoration object
++              is created this new object will be in the default mode until the first
++              request_mode is requested.
++
++              The server may change the default mode at any time.
++          </description>
++          <arg name="mode" type="uint" summary="The default decoration mode applied to newly created server decorations."/>
++      </event>
++  </interface>
++  <interface name="org_kde_kwin_server_decoration" version="1">
++      <request name="release" type="destructor">
++        <description summary="release the server decoration object"/>
++      </request>
++      <enum name="mode">
++            <description summary="Possible values to use in request_mode and the event mode."/>
++            <entry name="None" value="0" summary="Undecorated: The surface is not decorated at all, neither server nor client-side. An example is a popup surface which should not be decorated."/>
++            <entry name="Client" value="1" summary="Client-side decoration: The decoration is part of the surface and the client."/>
++            <entry name="Server" value="2" summary="Server-side decoration: The server embeds the surface into a decoration frame."/>
++      </enum>
++      <request name="request_mode">
++          <description summary="The decoration mode the surface wants to use."/>
++          <arg name="mode" type="uint" summary="The mode this surface wants to use."/>
++      </request>
++      <event name="mode">
++          <description summary="The new decoration mode applied by the server">
++              This event is emitted directly after the decoration is created and
++              represents the base decoration policy by the server. E.g. a server
++              which wants all surfaces to be client-side decorated will send Client,
++              a server which wants server-side decoration will send Server.
++
++              The client can request a different mode through the decoration request.
++              The server will acknowledge this by another event with the same mode. So
++              even if a server prefers server-side decoration it's possible to force a
++              client-side decoration.
++
++              The server may emit this event at any time. In this case the client can
++              again request a different mode. It's the responsibility of the server to
++              prevent a feedback loop.
++          </description>
++          <arg name="mode" type="uint" summary="The decoration mode applied to the surface by the server."/>
++      </event>
++  </interface>
++</protocol>
+diff -urN a/dlls/winewayland.drv/wayland.c b/dlls/winewayland.drv/wayland.c
+--- a/dlls/winewayland.drv/wayland.c	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/wayland.c	2026-12-14 08:27:48.921801735 -0500
+@@ -189,6 +189,11 @@
+         process_wayland.wl_data_device_manager =
+             wl_registry_bind(registry, id, &wl_data_device_manager_interface, 2);
+     }
++    else if (strcmp(interface, "org_kde_kwin_server_decoration_manager") == 0)
++    {
++        process_wayland.server_decoration_manager =
++            wl_registry_bind(registry, id, &org_kde_kwin_server_decoration_manager_interface, 1);
++    }
+     else if (strcmp(interface, "xdg_toplevel_icon_manager_v1") == 0)
+     {
+         process_wayland.xdg_toplevel_icon_manager_v1 =
+@@ -287,6 +292,9 @@
+ {
+     struct wl_display *wl_display_wrapper;
+ 
++    /* on unless WINE_NATIVE_TITLEBAR=0 */
++    wayland_native_titlebar = !getenv("WINE_NATIVE_TITLEBAR") || strcmp(getenv("WINE_NATIVE_TITLEBAR"), "0");
++
+     process_wayland.wl_display = wl_display_connect(NULL);
+     if (!process_wayland.wl_display)
+         return FALSE;
+diff -urN a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+--- a/dlls/winewayland.drv/waylanddrv.h	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/waylanddrv.h	2026-12-14 08:27:48.921059480 -0500
+@@ -42,6 +42,7 @@
+ #include "alpha-modifier-v1-client-protocol.h"
+ #include "fractional-scale-v1-client-protocol.h"
+ #include "color-management-v1-client-protocol.h"
++#include "server-decoration-client-protocol.h"
+ 
+ #include "windef.h"
+ #include "winbase.h"
+@@ -60,6 +61,8 @@
+  */
+ 
+ extern char *process_name;
++/* whether windows with a title bar get the title bar and frame of the system */
++extern BOOL wayland_native_titlebar;
+ extern struct wayland process_wayland;
+ 
+ /**********************************************************************
+@@ -187,6 +190,7 @@
+     struct wp_pointer_warp_v1 *wp_pointer_warp_v1;
+     struct wp_alpha_modifier_v1 *wp_alpha_modifier_v1;
+     struct wp_color_manager_v1 *wp_color_manager_v1;
++    struct org_kde_kwin_server_decoration_manager *server_decoration_manager;
+     struct wayland_seat seat;
+     struct wayland_keyboard keyboard;
+     struct wayland_pointer pointer;
+@@ -294,6 +298,8 @@
+             struct xdg_surface *xdg_surface;
+             struct xdg_toplevel *xdg_toplevel;
+             struct xdg_toplevel_icon_v1 *xdg_toplevel_icon;
++            struct org_kde_kwin_server_decoration *server_decoration;
++            BOOL native_decor;
+         };
+         struct
+         {
+@@ -331,7 +337,9 @@
+ extern const struct wp_color_manager_v1_listener color_manager_listener;
+ void color_management_init(void);
+ 
++BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask);
+ struct wayland_surface *wayland_surface_create(HWND hwnd);
++void wayland_surface_set_native_decor(struct wayland_surface *surface, BOOL native);
+ void wayland_surface_destroy(struct wayland_surface *surface);
+ void wayland_surface_make_toplevel(struct wayland_surface *surface);
+ void wayland_surface_make_subsurface(struct wayland_surface *surface,
+diff -urN a/dlls/winewayland.drv/waylanddrv_main.c b/dlls/winewayland.drv/waylanddrv_main.c
+--- a/dlls/winewayland.drv/waylanddrv_main.c	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/waylanddrv_main.c	2026-12-14 08:27:48.921395482 -0500
+@@ -31,6 +31,7 @@
+ #include "waylanddrv.h"
+ 
+ char *process_name = NULL;
++BOOL wayland_native_titlebar = FALSE;
+ 
+ static const struct user_driver_funcs waylanddrv_funcs =
+ {
+@@ -41,6 +42,7 @@
+     .pSetIMECompositionRect = WAYLAND_SetIMECompositionRect,
+     .pKbdLayerDescriptor = WAYLAND_KbdLayerDescriptor,
+     .pReleaseKbdTables = WAYLAND_ReleaseKbdTables,
++    .pGetWindowStyleMasks = WAYLAND_GetWindowStyleMasks,
+     .pSetCursor = WAYLAND_SetCursor,
+     .pSetCursorPos = WAYLAND_SetCursorPos,
+     .pSetLayeredWindowAttributes = WAYLAND_SetLayeredWindowAttributes,
+diff -urN a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+--- a/dlls/winewayland.drv/wayland_surface.c	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/wayland_surface.c	2026-12-14 08:27:48.922982055 -0500
+@@ -457,6 +457,31 @@
+ }
+ 
+ /**********************************************************************
++ *          wayland_surface_set_native_decor
++ *
++ * Asks the compositor to draw the title bar and frame of a toplevel (the
++ * decorator of the system) or to leave them to the program.
++ */
++void wayland_surface_set_native_decor(struct wayland_surface *surface, BOOL native)
++{
++    native = native && process_wayland.server_decoration_manager;
++    if (surface->role != WAYLAND_SURFACE_ROLE_TOPLEVEL || !surface->xdg_toplevel) return;
++    if (!surface->server_decoration)
++    {
++        if (!native) return;
++        surface->server_decoration =
++            org_kde_kwin_server_decoration_manager_create(process_wayland.server_decoration_manager, surface->wl_surface);
++        if (!surface->server_decoration) return;
++    }
++    else if (surface->native_decor == !!native) return;
++    org_kde_kwin_server_decoration_request_mode(surface->server_decoration,
++        native ? ORG_KDE_KWIN_SERVER_DECORATION_MODE_SERVER : ORG_KDE_KWIN_SERVER_DECORATION_MODE_CLIENT);
++    surface->native_decor = !!native;
++    TRACE("hwnd=%p native decoration %d\n", surface->hwnd, native);
++    wl_display_flush(process_wayland.wl_display);
++}
++
++/**********************************************************************
+  *          wayland_surface_make_subsurface
+  *
+  * Gives the subsurface role to a plain wayland surface.
+@@ -533,6 +558,13 @@
+             surface->xdg_toplevel_icon = NULL;
+         }
+ 
++        if (surface->server_decoration)
++        {
++            org_kde_kwin_server_decoration_release(surface->server_decoration);
++            surface->server_decoration = NULL;
++        }
++        surface->native_decor = FALSE;
++
+         if (surface->xdg_toplevel)
+         {
+             xdg_toplevel_destroy(surface->xdg_toplevel);
+diff -urN a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
+--- a/dlls/winewayland.drv/window.c	2026-11-27 15:45:50.000000000 -0500
++++ b/dlls/winewayland.drv/window.c	2026-12-14 08:27:48.924843934 -0500
+@@ -132,6 +132,43 @@
+     pthread_mutex_unlock(&win_data_mutex);
+ }
+ 
++/* A window whose title bar and frame the system draws (NativeTitleBar): a window with a title bar, without a layered surface or
++ * the small title bar of a tool window, as the X11 driver decides for its window manager. Only from the styles, since win32u asks
++ * before the window has a surface. */
++static BOOL is_native_decor_style(UINT style, UINT ex_style)
++{
++    if (!wayland_native_titlebar || !process_wayland.server_decoration_manager) return FALSE;
++    if (ex_style & (WS_EX_TOOLWINDOW | WS_EX_LAYERED)) return FALSE;
++    if ((style & (WS_CHILD | WS_POPUP)) == WS_CHILD) return FALSE;
++    return (style & WS_CAPTION) == WS_CAPTION;
++}
++
++/***********************************************************************
++ *           WAYLAND_GetWindowStyleMasks
++ *
++ * The styles whose non-client area the system draws: win32u leaves it out of the surface, so the surface holds the client
++ * area (and the menu bar) that the decorator of the system puts its title bar and frame around.
++ */
++/* A program that draws its own frame (Telegram) keeps WS_CAPTION but removes the frame in WM_NCCALCSIZE: the visible area is
++ * then the whole window and the system decorator must stay away. */
++static BOOL window_wants_native_decor(struct wayland_win_data *data)
++{
++    UINT style = NtUserGetWindowLongW(data->hwnd, GWL_STYLE);
++    UINT ex_style = NtUserGetWindowLongW(data->hwnd, GWL_EXSTYLE);
++    return is_native_decor_style(style, ex_style) && !data->is_fullscreen &&
++           !EqualRect(&data->rects.visible, &data->rects.window);
++}
++
++BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask)
++{
++    *style_mask = *ex_style_mask = 0;
++    if (!is_native_decor_style(style, ex_style)) return TRUE;
++    if (NtUserGetAncestor(hwnd, GA_PARENT) != NtUserGetDesktopWindow()) return TRUE;
++    *style_mask = WS_CAPTION | WS_THICKFRAME;
++    *ex_style_mask = WS_EX_DLGMODALFRAME;
++    return TRUE;
++}
++
+ static void wayland_win_data_get_config(struct wayland_win_data *data,
+                                         struct wayland_window_config *conf)
+ {
+@@ -226,6 +263,10 @@
+         break;
+     }
+ 
++    /* a window that covers the screen, or that draws its own frame, has no decorator around it */
++    if (role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
++        wayland_surface_set_native_decor(surface, window_wants_native_decor(data));
++
+     wayland_win_data_get_config(data, &surface->window);
+ 
+     /* Size/position changes affect the effective pointer constraint, so update
+@@ -466,6 +507,8 @@
+     else if (wayland_win_data_create_wayland_surface(data, owner_surface))
+     {
+         wayland_win_data_update_wayland_state(data);
++        if (data->wayland_surface && data->wayland_surface->role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
++            wayland_surface_set_native_decor(data->wayland_surface, window_wants_native_decor(data));
+     }
+ 
+     if (owner_data) wayland_win_data_release(owner_data);
+@@ -512,7 +555,7 @@
+     state = surface->processing.state;
+     /* Ignore size hints if we don't have a state that requires strict
+      * size adherence, in order to avoid spurious resizes. */
+-    if (state)
++    if (state || surface->native_decor)   /* (the system's decorator resizes a window without a state to say so) */
+     {
+         width = surface->processing.rect.right - surface->processing.rect.left;
+         height = surface->processing.rect.bottom - surface->processing.rect.top;
+@@ -579,6 +622,12 @@
+ 
+     SetRect(&rect, 0, 0, width, height);
+     rect = map_rect_from_surface(surface, rect);
++    /* The compositor's size is that of the surface: the window is larger by the title bar and frame that the system draws. */
++    if (surface->native_decor && width && height)
++    {
++        rect.right += (data->rects.window.right - data->rects.window.left) - (data->rects.visible.right - data->rects.visible.left);
++        rect.bottom += (data->rects.window.bottom - data->rects.window.top) - (data->rects.visible.bottom - data->rects.visible.top);
++    }
+     OffsetRect(&rect, data->rects.window.left, data->rects.window.top);
+ 
+     wayland_win_data_release(data);
