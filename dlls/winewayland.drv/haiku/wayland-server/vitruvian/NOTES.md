@@ -53,6 +53,23 @@ Tried with Telegram's own icon, and with a red badge drawn on it.
 
 11.23-3 showed the thin windows around a self-drawn frame (Telegram) as a white border; fixed in the tray patch.
 
+## Games on NVIDIA's driver (11.23-8)
+
+- `HaikuDmabuf.cpp`: linux-dmabuf version 4. NVIDIA's Vulkan has no way to hand frames over in main memory, so the server
+  imports each buffer with EGL and reads it back into the window's bitmap. Offered with NVIDIA's driver only
+  (`HAIWAY_DMABUF=1`: any card, `HAIWAY_NO_DMABUF=1`: never). On nouveau a small test ran several times faster with it
+  than through main memory; no game has been tried that way.
+- `HaikuPresentation.cpp`: wp_presentation. Without it NVIDIA 550.163.01 crashed destroying a swapchain whose presents
+  carried an ID (Splitgate).
+- The pointer lock is Vitruvian's own grab (`BWindow::AcquirePointerGrab`), with the mouse's raw movement; a device that
+  reports positions only (a VM's tablet) is locked the old way. `WINE_HAIKU_POINTER_LOCK=warp` for the old way always,
+  `WINE_HAIKU_MOUSE_SPEED=<factor>` to scale the movement.
+- Relative motion is followed by `wl_pointer.frame`: Wine keeps the movement until it comes.
+- Building needs `libegl-dev libgbm-dev libgles-dev`.
+
+Tried on an RTX 2060 SUPER (550.163.01, open modules) with Splitgate, and on nouveau. Firefox can freeze the machine on
+NVIDIA's driver; that is not this server and is not fixed.
+
 ## Tried in a VM (software graphics)
 
 64-bit and 32-bit Notepad with Vitruvian's title bar: typing, zoom, restore, save dialog, close, Deskbar entry.

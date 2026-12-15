@@ -7,7 +7,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(cd "$1" && pwd)
 server=$(realpath "$2"); dxvk=$(realpath "$3"); dxvk_license=$(realpath "$4")
-ver=11.23-7
+ver=11.23-8
 vos=$(dpkg-query -W -f='${Version}' vos)
 root=$(mktemp -d)
 tmp=$(mktemp -d)
@@ -67,7 +67,7 @@ Maintainer: ablyssx74
 Section: otherosfs
 Priority: optional
 Installed-Size: $(du -sk "$root" | cut -f1)
-Depends: vos (= $vos), libc6, libfreetype6, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbregistry0, libegl1, libgl1, libvulkan1, libunwind8, libudev1, libdbus-1-3, libpulse0, libasound2t64, libgnutls30t64, libsdl2-2.0-0, libpcap0.8t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libpng16-16t64
+Depends: vos (= $vos), libc6, libfreetype6, libfontconfig1, libwayland-client0, libxkbcommon0, libxkbregistry0, libegl1, libgl1, libgles2, libgbm1, libvulkan1, libunwind8, libudev1, libdbus-1-3, libpulse0, libasound2t64, libgnutls30t64, libsdl2-2.0-0, libpcap0.8t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libpng16-16t64
 Recommends: mesa-vulkan-drivers, gstreamer1.0-plugins-good
 Description: Windows programs on Vitruvian (Wine 11.23 with HaiWay)
  Wine 11.23 with mimalloc, DXVK and fixes from the Haiku port, showing its windows as Vitruvian's own through the

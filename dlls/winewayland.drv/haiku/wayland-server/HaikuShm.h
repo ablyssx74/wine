@@ -73,7 +73,13 @@ private:
 	friend class HaikuShmPool;
 
 	BReference<HaikuShmAreaRef> fAreaRef;
+#ifdef __VOS__
+protected:		// (HaikuDmabuf.cpp: a buffer on the graphics card is one of these too)
+#endif
 	std::optional<BBitmap> fBitmap;
+#ifdef __VOS__
+private:
+#endif
 #ifdef __VOS__
 	int32_t fOffset {}, fStride {}, fHeight {};
 #endif
@@ -114,6 +120,6 @@ public:
 
 	inline BBitmap &Bitmap() {return fBitmap.value();}
 #ifdef __VOS__
-	void Sync();
+	virtual void Sync();
 #endif
 };

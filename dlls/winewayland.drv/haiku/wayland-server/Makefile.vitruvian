@@ -10,19 +10,19 @@ XML = $(WP)/stable/xdg-shell/xdg-shell.xml $(WP)/stable/presentation-time/presen
 	$(WP)/stable/viewporter/viewporter.xml $(WP)/staging/xdg-activation/xdg-activation-v1.xml \
 	$(WP)/unstable/text-input/text-input-unstable-v3.xml $(WP)/unstable/relative-pointer/relative-pointer-unstable-v1.xml \
 	$(WP)/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml protocols/pointer-warp-v1.xml \
-	protocols/server-decoration.xml
+	protocols/server-decoration.xml $(WP)/stable/linux-dmabuf/linux-dmabuf-v1.xml
 
 SRCS = main.cpp WlResource.cpp WlGlobal.cpp HaikuShm.cpp HaikuCompositor.cpp HaikuSubcompositor.cpp \
 	HaikuViewporter.cpp HaikuXdgShell.cpp HaikuXdgPositioner.cpp HaikuXdgSurface.cpp HaikuXdgToplevel.cpp \
 	HaikuXdgPopup.cpp HaikuPopupWatch.cpp HaikuServerDecoration.cpp HaikuOutput.cpp HaikuSeat.cpp \
-	HaikuPointerExtras.cpp HaikuTextInput.cpp XkbKeymap.cpp HaikuDataDeviceManager.cpp
+	HaikuPointerExtras.cpp HaikuTextInput.cpp XkbKeymap.cpp HaikuDataDeviceManager.cpp HaikuDmabuf.cpp HaikuPresentation.cpp
 CPP_NAMES = Wayland XdgShell PresentationTime Viewporter XdgActivationV1 TextInputUnstableV3 RelativePointerUnstableV1 \
-	PointerConstraintsUnstableV1 PointerWarpV1 ServerDecoration
+	PointerConstraintsUnstableV1 PointerWarpV1 ServerDecoration LinuxDmabufV1
 
 CXXFLAGS = -std=c++20 -O2 -g -w -fPIC -I. -I$(GEN) -I$(VOS_HEADERS)/shared -I$(VOS_HEADERS)/app \
 	-I$(VOS_HEADERS)/interface -I$(VOS_HEADERS)/system \
 	-I$(VOS_HEADERS)/system/arch/x86_64 $$(pkg-config --cflags vos wayland-server)
-LIBS = $$(pkg-config --libs vos wayland-server) -lbe -ltranslation -lgame -lpng -lpthread
+LIBS = $$(pkg-config --libs vos wayland-server) -lbe -ltranslation -lgame -lpng -lpthread -lEGL -lGLESv2 -lgbm
 
 OBJS = $(SRCS:%.cpp=$(OUT)/obj/%.o) $(CPP_NAMES:%=$(OUT)/obj/gen-%.o)
 OBJS += $(OUT)/obj/programicon.o
@@ -42,7 +42,8 @@ $(GEN)/.stamp: vitruvian/gen-cpp.py
 		TextInputUnstableV3:$(WP)/unstable/text-input/text-input-unstable-v3.xml \
 		RelativePointerUnstableV1:$(WP)/unstable/relative-pointer/relative-pointer-unstable-v1.xml \
 		PointerConstraintsUnstableV1:$(WP)/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml \
-		PointerWarpV1:protocols/pointer-warp-v1.xml ServerDecoration:protocols/server-decoration.xml; do \
+		PointerWarpV1:protocols/pointer-warp-v1.xml ServerDecoration:protocols/server-decoration.xml \
+		LinuxDmabufV1:$(WP)/stable/linux-dmabuf/linux-dmabuf-v1.xml; do \
 		python3 vitruvian/gen-cpp.py $${pair#*:} $(GEN)/$${pair%%:*}; done
 	touch $@
 

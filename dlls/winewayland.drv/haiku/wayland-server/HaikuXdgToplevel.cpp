@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "HaikuXdgToplevel.h"
+#include "HaikuPointerExtras.h"
 #include "HaikuXdgShell.h"
 #include "HaikuXdgSurface.h"
 #include "HaikuCompositor.h"
@@ -67,6 +68,7 @@ void WaylandWindow::WindowActivated(bool isActive)
 	WaylandEnv vlEnv(this);
 	// (the toplevel is gone, and the window only waits for its quit message: a resize or an activation in between used to crash
 	// the compositor, seen in Ardour when a dialog was closed)
+	HaikuPointerWindowActivated(isActive);
 	if (fToplevel == NULL) {
 		if (isActive)
 			UpdateRefreshRate();

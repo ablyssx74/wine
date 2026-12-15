@@ -1,6 +1,9 @@
 #include "HaikuTransparentWindow.h"
 #include "HaikuPointerExtras.h"
 #include "HaikuCompositor.h"
+#ifdef __VOS__
+#include "HaikuPresentation.h"
+#endif
 #include "HaikuPopupWatch.h"
 #include "HaikuPointerExtras.h"
 #include "HaikuSubcompositor.h"
@@ -659,6 +662,9 @@ HaikuSurface *HaikuSurface::Create(struct wl_client *client, uint32_t version, u
 
 HaikuSurface::~HaikuSurface()
 {
+#ifdef __VOS__
+	HaikuSendPresentationFeedback(&fFeedbacks, false);
+#endif
 	VSyncDispatcher::Instance().Cancel(this);
 	HaikuPointerSurfaceDestroyed(this);
 	HaikuSeatGlobal *seat = HaikuGetSeat(Client());
@@ -1106,6 +1112,10 @@ void HaikuSurface::HandleCommit()
 				break;
 		}
 	}
+
+#ifdef __VOS__
+	HaikuSendPresentationFeedback(&fFeedbacks, fState.buffer != NULL);
+#endif
 
 	if (fSubsurface != NULL && View() != NULL && View()->Window() != NULL && NeedsOwnWindow()) {
 		MoveToOwnWindow();

@@ -26,6 +26,8 @@
 
 #include "WaylandServer.h"
 #include "WaylandEnv.h"
+#include "HaikuDmabuf.h"
+#include "HaikuPresentation.h"
 #include "HaikuShm.h"
 #include "HaikuCompositor.h"
 #include "HaikuSubcompositor.h"
@@ -119,8 +121,10 @@ static void CreateGlobals()
 		&& HaikuCompositorGlobal::Create(gDisplay) != NULL
 		&& HaikuSubcompositorGlobal::Create(gDisplay) != NULL
 		&& HaikuViewporterGlobal::Create(gDisplay) != NULL
+		&& HaikuPresentationGlobal::Create(gDisplay) != NULL
 		&& HaikuOutputGlobal::Create(gDisplay) != NULL
 		&& HaikuDataDeviceManagerGlobal::Create(gDisplay) != NULL
+		&& (getenv("HAIWAY_NO_DMABUF") != NULL || HaikuDmabufGlobal::Create(gDisplay) != NULL)
 		&& (seat = HaikuSeatGlobal::Create(gDisplay)) != NULL
 		&& HaikuTextInputGlobal::Create(gDisplay, seat) != NULL
 		&& HaikuRelativePointerManagerGlobal::Create(gDisplay) != NULL

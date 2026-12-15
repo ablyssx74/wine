@@ -43,7 +43,11 @@ void HaikuPointerFocusChanged(HaikuSurface *oldSurface, HaikuSurface *newSurface
 
 // The pointer moved to `where` (in the surface's coordinates). Sends the relative motion, keeps a lock or a confinement. `where` is
 // moved back inside a confinement. Returns true if the motion is not to be reported as a position (the pointer is locked).
-bool HaikuPointerMotion(HaikuSurface *surface, BPoint &where, bigtime_t when);
+bool HaikuPointerMotion(HaikuSurface *surface, BPoint &where, bigtime_t when, const BMessage &msg);
+// A window of the program became the active one, or stopped being it: the pointer is only held for the active one.
+void HaikuPointerWindowActivated(bool active);
+// The surface the pointer is locked to by a grab, or NULL. The pointer cannot leave it then, whatever the views report.
+HaikuSurface *HaikuPointerHeld();
 
 // The pointer left the view of `surface` (msg is the B_MOUSE_MOVED that says so). If a confinement is active on the window and the
 // pointer is now outside the area it is confined to, the pointer is put back inside, just in from the edge, and true is returned: the

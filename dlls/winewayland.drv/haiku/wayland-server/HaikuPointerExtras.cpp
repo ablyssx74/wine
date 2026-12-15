@@ -11,6 +11,10 @@
 #include <Rect.h>
 #include <View.h>
 #include <Window.h>
+#include <Messenger.h>
+#ifdef __VOS__
+#include <PointerGrab.h>
+#endif
 #include <vector>
 #include <algorithm>
 #include <new>
@@ -185,6 +189,8 @@ public:
 	bool persistent = true;
 	bool active = false;
 	bool dead = false;       // a oneshot constraint that has been broken
+	bool grabbed = false;    // Vitruvian holds the pointer for it (see Grab())
+	BMessenger grabWindow;   // the window the grab is for, which may be gone by the time it is released
 	bool hasRegion = false;
 	BRect region;
 	BPoint lockScreen;       // where the pointer is held, in whole pixels of the screen
@@ -219,6 +225,74 @@ ActiveConstraint(HaikuSurface *surface)
 	return NULL;
 }
 
+// Whether the pointing device reports movement. A tablet (a virtual machine's pointer) reports positions only: a grab would hold it at one
+// point and tell nothing, so the old way is used for it.
+bool sRawMouse = false;
+BPoint sNotedScreen;
+
+void
+NoteDevice(const BMessage &msg)
+{
+	if (msg.HasBool("be:set_mouse")) return;    // the pointer put somewhere by a program
+	float dx = 0, dy = 0;
+	BPoint screen;
+	msg.FindFloat("be:raw_delta_x", &dx);
+	msg.FindFloat("be:raw_delta_y", &dy);
+	if (msg.FindPoint("screen_where", &screen) != B_OK) screen = sNotedScreen;
+	if (dx != 0 || dy != 0) sRawMouse = true;
+	else if (screen != sNotedScreen) sRawMouse = false;
+	sNotedScreen = screen;
+}
+
+// Vitruvian can hold the pointer itself: a grab keeps it inside a rectangle, and a relative one also reports the mouse's own movement. A
+// lock is such a grab with a rectangle of one pixel, so nothing has to be put back and nothing is measured between positions.
+// WINE_HAIKU_POINTER_LOCK=warp (or any of the older values) keeps the way of moving the pointer back instead.
+void
+Release(Constraint *constraint)
+{
+#ifdef __VOS__
+	if (!constraint->grabbed) return;
+	constraint->grabbed = false;
+	BLooper *looper = NULL;
+	constraint->grabWindow.Target(&looper);
+	if (looper != NULL)		// (a window that has gone took its grab with it)
+		static_cast<BWindow*>(looper)->ReleasePointerGrab();
+	if (TraceWanted()) fprintf(stderr, "pointer: grab released\n");
+#endif
+}
+
+void
+Grab(Constraint *constraint)
+{
+#ifdef __VOS__
+	static const bool wanted = getenv("WINE_HAIKU_POINTER_LOCK") == NULL;
+	if (!wanted || constraint->grabbed || !constraint->active) return;
+	if (constraint->IsLock() && !sRawMouse) return;
+	HaikuSurface *surface = constraint->IsLock() && sFocus != NULL ? sFocus : constraint->surface;
+	if (surface == NULL || surface->View() == NULL) return;
+	BWindow *window = AppKitPtrs::LockedPtr(surface->View())->Window();
+	// a window that is not the active one does not hold the pointer: the user has to be able to leave it
+	if (window == NULL || !window->IsActive()) return;
+
+	BRect rect(constraint->lockScreen, constraint->lockScreen);
+	uint32 flags = B_POINTER_GRAB_CONFINED | B_POINTER_GRAB_RELATIVE;
+	if (!constraint->IsLock()) {
+		BSize size = surface->Size();
+		BRect bounds(0, 0, size.width - 1, size.height - 1);
+		if (constraint->hasRegion) bounds = bounds & constraint->region;
+		if (!bounds.IsValid()) return;
+		rect = BRect(ToScreen(surface, bounds.LeftTop()), ToScreen(surface, bounds.RightBottom()));
+		flags = B_POINTER_GRAB_CONFINED;
+	}
+	status_t status = window->AcquirePointerGrab(flags, rect);
+	constraint->grabWindow = BMessenger(window);
+	constraint->grabbed = status == B_OK;
+	if (TraceWanted() || status != B_OK)
+		fprintf(stderr, "pointer: grab %s %.0f,%.0f-%.0f,%.0f: %s\n", constraint->IsLock() ? "for a lock" : "to confine",
+			rect.left, rect.top, rect.right, rect.bottom, strerror(status));
+#endif
+}
+
 void
 Activate(Constraint *constraint)
 {
@@ -236,6 +310,7 @@ Activate(Constraint *constraint)
 		BSize size = on->Size();
 		constraint->lockScreen = ToScreen(on, sHavePrev ? sPrev : BPoint(size.width / 2, size.height / 2));
 	}
+	Grab(constraint);
 	constraint->SendActive(true);
 }
 
@@ -243,6 +318,7 @@ void
 Deactivate(Constraint *constraint)
 {
 	if (!constraint->active) return;
+	Release(constraint);
 	constraint->active = false;
 	if (TraceWanted()) fprintf(stderr, "pointer: %s deactivated on %p (focus %p)\n", constraint->IsLock() ? "lock" : "confine",
 		(void*)constraint->surface, (void*)sFocus);
@@ -282,6 +358,7 @@ public:
 	virtual ~HaikuLockedPointer()
 	{
 		bool wasActive = active;
+		Release(this);
 		Forget(this);
 		// the pointer goes where the program said it wants it once the lock is over
 		if (hasHint && wasActive && surface != NULL && InTree(sFocus, surface)) {
@@ -304,7 +381,7 @@ class HaikuConfinedPointer: public ZwpConfinedPointerV1, public Constraint {
 public:
 	virtual ~HaikuConfinedPointer()
 	{
-		bool wasActive = active;
+		Release(this);
 		Forget(this);
 	}
 	bool IsLock() const final { return false; }
@@ -451,6 +528,7 @@ HaikuPointerSurfaceDestroyed(HaikuSurface *surface)
 	// given the same address
 	for (Constraint *constraint : sConstraints) {
 		if (constraint->surface == surface) {
+			Release(constraint);
 			constraint->surface = NULL;
 			constraint->active = false;
 			constraint->dead = true;
@@ -480,10 +558,42 @@ HaikuPointerFocusChanged(HaikuSurface *oldSurface, HaikuSurface *newSurface)
 	if (newSurface != NULL) ActivateFor(newSurface);
 }
 
+HaikuSurface *
+HaikuPointerHeld()
+{
+	Constraint *constraint = sFocus != NULL ? ActiveConstraint(sFocus) : NULL;
+	return constraint != NULL && constraint->IsLock() && constraint->grabbed ? sFocus : NULL;
+}
+
+void
+HaikuPointerWindowActivated(bool active)
+{
+	for (Constraint *constraint : sConstraints) {
+		if (!active) Release(constraint);
+		else Grab(constraint);
+	}
+}
+
 bool
-HaikuPointerMotion(HaikuSurface *surface, BPoint &where, bigtime_t when)
+HaikuPointerMotion(HaikuSurface *surface, BPoint &where, bigtime_t when, const BMessage &msg)
 {
 	Constraint *constraint = surface == sFocus ? ActiveConstraint(surface) : NULL;    // (also a subsurface of the locked one)
+	NoteDevice(msg);
+	// (a lock asked for before the mouse had moved)
+	if (constraint != NULL && constraint->IsLock() && !constraint->grabbed && sRawMouse) Grab(constraint);
+
+	if (constraint != NULL && constraint->IsLock() && constraint->grabbed) {
+		// the pointer stands still; the event carries what the mouse moved
+		float dx = 0, dy = 0;
+		msg.FindFloat("be:raw_delta_x", &dx);
+		msg.FindFloat("be:raw_delta_y", &dy);
+		TraceEvent(false);
+		// the mouse's own counts, as Windows hands them to a game; WINE_HAIKU_MOUSE_SPEED multiplies them
+		static const char *speedEnv = getenv("WINE_HAIKU_MOUSE_SPEED");
+		static const double speed = speedEnv != NULL && atof(speedEnv) > 0 ? atof(speedEnv) : 1.0;
+		if (dx != 0 || dy != 0) SendRelative(surface, dx * speed, dy * speed, when);
+		return true;
+	}
 
 	if (constraint != NULL && constraint->IsLock()) {
 		// motion is measured from the point the pointer is held at, which it is put back to every time

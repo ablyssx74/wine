@@ -1,5 +1,6 @@
 #pragma once
 
+#include <wayland-server-core.h>
 #include "Wayland.h"
 #include "WlGlobal.h"
 #include "HaikuSubcompositor.h"
@@ -115,6 +116,11 @@ private:
 
 	HaikuSubsurface::SurfaceList fSurfaceList;
 
+#ifdef __VOS__
+	// wp_presentation feedbacks asked for since the last commit (see HaikuPresentation)
+	struct wl_list fFeedbacks{&fFeedbacks, &fFeedbacks};
+#endif
+
 	bool NeedsOwnWindow();
 	void MoveToOwnWindow();
 	void PlaceOwnWindow();
@@ -147,6 +153,9 @@ public:
 	// a window that shows nothing (hidden, minimized) is never drawn: the pulse then answers for it, or its client would wait for ever
 	bool VSyncIdle() const {return system_time() - fLastDrawTime > 50000;}
 	void CallFrameCallbacks();
+#ifdef __VOS__
+	void AddFeedback(struct wl_resource *feedback) {wl_list_insert(fFeedbacks.prev, wl_resource_get_link(feedback));}
+#endif
 
 	void SetHook(Hook *hook);
 

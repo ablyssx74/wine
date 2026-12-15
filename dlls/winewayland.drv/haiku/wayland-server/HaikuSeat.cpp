@@ -534,7 +534,16 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 		return true;
 	}
 
-	if (msg->what == B_MOUSE_MOVED) {
+	// A locked pointer is held by Vitruvian: the views still report it leaving and entering them (the lock was then given up and taken again
+	// all the time, and clicks and movement in between were lost), and its events may come to another view of the program's windows.
+	HaikuSurface *held = HaikuPointerHeld();
+	if (held != NULL && (msg->what == B_MOUSE_MOVED || msg->what == B_MOUSE_DOWN || msg->what == B_MOUSE_UP
+			|| msg->what == B_MOUSE_WHEEL_CHANGED) && held->Client() == surface->Client()) {
+		surface = held;
+		fTrack.inside = true;
+	}
+
+	if (msg->what == B_MOUSE_MOVED && surface != held) {
 		int32 transit;
 		msg->FindInt32("be:transit", &transit);
 		bool isDrag = msg->HasMessage("be:drag_message");
@@ -651,7 +660,7 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 				AppKitPtrs::LockedPtr(surface->View())->SetMouseEventMask(B_POINTER_EVENTS);
 			}
 			fOldMouseBtns = btns;
-			if (oldBtns == 0 && (btns & B_PRIMARY_MOUSE_BUTTON) != 0 && fTrack.id == trackClient) {
+			if (oldBtns == 0 && (btns & B_PRIMARY_MOUSE_BUTTON) != 0 && fTrack.id == trackClient && surface != held) {
 				HaikuSurface *window;
 				const uint32_t edge = FrameEdgeAt(surface, where, window);
 				if (edge != 0) {
@@ -758,14 +767,21 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 			switch (fTrack.id) {
 				case trackNone:
 				case trackClient: {
-					if (fOldMouseBtns == 0) {
+					if (fOldMouseBtns == 0 && surface != held) {
 						HaikuSurface *window;
 						const uint32_t edge = FrameEdgeAt(fPointerFocus, where, window);
 						ShowEdgeCursor(edge);
 						if (edge != 0) break;
 					}
 					// relative motion, a lock (nothing is reported as a position) and a confinement
-					if (HaikuPointerMotion(fPointerFocus, where, when)) break;
+					if (HaikuPointerMotion(fPointerFocus, where, when, *msg)) {
+						// relative motion belongs to the pointer's frame too: Wine keeps the movement until the frame comes, and
+						// without it the game got it in lumps
+						for (HaikuPointer *pointer = fPointerIfaces.First(); pointer != NULL; pointer = fPointerIfaces.GetNext(pointer)) {
+							if (pointer->Client() == fPointerFocus->Client()) pointer->SendFrame();
+						}
+						break;
+					}
 					for (HaikuPointer *pointer = fPointerIfaces.First(); pointer != NULL; pointer = fPointerIfaces.GetNext(pointer)) {
 						if (pointer->Client() != fPointerFocus->Client()) continue;
 						pointer->SendMotion(when / 1000, wl_fixed_from_double(where.x), wl_fixed_from_double(where.y));
