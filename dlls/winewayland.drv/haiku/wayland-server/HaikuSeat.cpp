@@ -543,6 +543,17 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 		fTrack.inside = true;
 	}
 
+	// A button is down that was not pressed in a window of the program: the window is being moved or resized by its frame (the
+	// pointer then trails the window and runs over the page: it got hundreds of motion and enter/leave events a second, repainted for
+	// each, and the extra drawing made the move lag more). The program is not told.
+	if (msg->what == B_MOUSE_MOVED && surface != held && fOldMouseBtns == 0 && fTrack.id != trackDrag
+			&& !msg->HasMessage("be:drag_message")) {
+		int32 heldButtons = 0;
+		msg->FindInt32("buttons", &heldButtons);
+		if (heldButtons != 0)
+			return true;
+	}
+
 	if (msg->what == B_MOUSE_MOVED && surface != held) {
 		int32 transit;
 		msg->FindInt32("be:transit", &transit);

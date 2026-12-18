@@ -636,6 +636,10 @@ void WaylandView::Draw(BRect dirty)
 
 void WaylandView::Pulse(void)
 {
+	// (the frame callbacks are sent here: libwayland is not thread safe, so this takes the server lock like Draw does. Without it
+	// an event could be written into the stream of a client in the middle of another one: Firefox then quit with "interface
+	// 'wl_callback' has no event 85")
+	WaylandEnv wlEnv(this, &fActiveWlEnv);
 	if (fSurface && !fFramerateLimitDisabled && (!fSurface->VSyncActive() || fSurface->VSyncIdle()))
 		fSurface->CallFrameCallbacks();
 }
