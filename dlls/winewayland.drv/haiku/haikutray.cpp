@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "haikutray.h"
+#include "trayregister.h"
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -149,7 +150,7 @@ EXPORT int wine_tray_init(const char *item_path, int event_fd)
     if (gBridge != NULL) return 1;
     if (be_app == NULL || access(item_path, R_OK) != 0) return 0;
     // the Deskbar finds an item's code by its signature, so the system has to know the file
-    create_app_meta_mime(item_path, false, true, false);
+    wine_tray_register(item_path);
     gBridge = new Bridge(event_fd);
     if (gBridge->Run() < B_OK) {
         gBridge = NULL;

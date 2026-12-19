@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "../../haikutray.h"
+#include "../../trayregister.h"
 #include "tray.h"
 #include "traysharp.h"
 
@@ -208,7 +209,7 @@ int main(int argc, char **argv)
 	BApplication app("application/x-vnd.vos-wine-tray");
 	// the Deskbar finds an item's code by its signature, so the system has to know the file
 	if (argc > 1)
-		create_app_meta_mime(argv[1], false, true, false);
+		wine_tray_register(argv[1]);
 	Bridge *bridge = new Bridge();
 	if (bridge->Run() < B_OK)
 		return 1;
