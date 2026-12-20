@@ -9,6 +9,7 @@ class WaylandPopupWindow;
 class HaikuXdgPopup: public XdgPopup {
 private:
 	friend class XdgSurfaceHook;
+	friend class HaikuXdgSurface;
 	HaikuXdgSurface *fXdgSurface{};
 	HaikuXdgSurface *fParent{};
 	WaylandPopupWindow *fWindow{};

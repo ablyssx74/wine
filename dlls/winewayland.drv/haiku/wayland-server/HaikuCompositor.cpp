@@ -590,6 +590,52 @@ void WaylandView::Draw(BRect dirty)
 			viewLocked->SetDrawingMode(B_OP_COPY);
 			viewLocked->DrawBitmap(fSurface->fBackdrop, BPoint(0, 0));
 		}
+		// A program that rounds the corners of its window itself (Firefox) leaves them clear, and they came out white. The corners of the
+		// window (its geometry: the surface is cropped to it, or the desktop's frame is around it) get the colour of the edge next to them, so the clear pixels blend in.
+		// A program that rounds the corners of its window itself (Firefox) leaves them clear, and they came out white. The picture is often
+		// a subsurface of the window's own, so it is the corners of the window that count: where one lies in this picture, a square at it
+		// gets the colour of the edge next to it, so the clear pixels blend in.
+		if (Window() != NULL && Window()->Feel() == B_NORMAL_WINDOW_FEEL && bmp->ColorSpace() == B_RGBA32
+			&& fSurface->fBackdrop == NULL) {
+			const int radius = 16;
+			const int bmpWidth = (int)bmp->Bounds().Width() + 1, bmpHeight = (int)bmp->Bounds().Height() + 1;
+			const BRect onScreen = ConvertToScreen(Bounds());
+			const BRect windowFrame = Window()->Frame();
+			if (bmpWidth > 4 * radius && bmpHeight > 4 * radius) {
+				const uint8 *bits = (const uint8 *)bmp->Bits();
+				const int stride = bmp->BytesPerRow();
+				for (int corner = 0; corner < 4; corner++) {
+					const bool right = (corner & 1) != 0, bottom = (corner & 2) != 0;
+					const BPoint at(right ? windowFrame.right : windowFrame.left, bottom ? windowFrame.bottom : windowFrame.top);
+					if (!onScreen.Contains(at))
+						continue;
+					const int vx = (int)(at.x - onScreen.left), vy = (int)(at.y - onScreen.top);
+					const int sampleX = vx + (right ? -2 * radius : 2 * radius);
+					if (sampleX < 0 || sampleX >= bmpWidth || vy < 0 || vy >= bmpHeight)
+						continue;
+					const uint8 *px = bits + vy * stride + sampleX * 4;
+					if (px[3] != 255)
+						continue;
+					rgb_color color = {px[2], px[1], px[0], 255};
+					const int left = right ? vx - radius + 1 : vx, top = bottom ? vy - radius + 1 : vy;
+					viewLocked->SetDrawingMode(B_OP_COPY);
+					viewLocked->SetHighColor(color);
+					// only the pixels that are not opaque (the rest of the picture is the program's own)
+					for (int y = std::max(top, 0); y < std::min(top + radius, bmpHeight); y++) {
+						int runStart = -1;
+						for (int x = std::max(left, 0); x <= std::min(left + radius, bmpWidth); x++) {
+							const bool clear = x < std::min(left + radius, bmpWidth) && bits[y * stride + x * 4 + 3] != 255;
+							if (clear && runStart < 0)
+								runStart = x;
+							else if (!clear && runStart >= 0) {
+								viewLocked->FillRect(BRect(runStart, y, x - 1, y));
+								runStart = -1;
+							}
+						}
+					}
+				}
+			}
+		}
 		drawing_mode mode;
 		switch (bmp->ColorSpace()) {
 			case B_RGBA64:
@@ -981,6 +1027,16 @@ void HaikuSurface::CallFrameCallbacks()
 	}
 }
 
+void HaikuSurface::CollectPictures(std::vector<std::pair<const BBitmap *, BPoint>> &pictures, BPoint offset)
+{
+	if (Bitmap() != NULL)
+		pictures.emplace_back(Bitmap(), offset);
+	for (HaikuSubsurface *sub = fSurfaceList.First(); sub != NULL; sub = fSurfaceList.GetNext(sub)) {
+		if (sub->fSurface != NULL && sub->fSurface != this)
+			sub->fSurface->CollectPictures(pictures, offset + BPoint(sub->fState.x, sub->fState.y));
+	}
+}
+
 void HaikuSurface::SetHook(Hook *hook)
 {
 	if (hook != NULL) {hook->fBase = this;}
@@ -1210,6 +1266,13 @@ void HaikuSurface::HandleCommit()
 		Invalidate();
 	}
 	DumpSurfaceIfRequested(this, Bitmap(), fSubsurface != NULL);
+	// a menu is cut to what shows of its picture, which comes with the commit of a subsurface
+	if (fSubsurface != NULL) {
+		HaikuSurface *root = fSubsurface->Root();
+		if (root != NULL && root != this && root->fXdgSurface != NULL && root->fXdgSurface->CropsMenu()
+			&& root->fXdgSurface->UpdateCrop(root->fXdgSurface->Geometry()))
+			root->fXdgSurface->PlacePopup();
+	}
 	if (fHook.IsSet()) {
 		fHook->HandleCommit();
 	}

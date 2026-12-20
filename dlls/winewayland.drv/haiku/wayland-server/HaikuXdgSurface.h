@@ -44,6 +44,8 @@ private:
 	bool fSurfaceInitalized = false;
 	bool fConfigurePending = false;
 	GeometryInfo fGeometry{}, fPendingGeometry{};
+	bool fCropped = false;
+	BRect fCropRect;
 
 public:
 	virtual ~HaikuXdgSurface();
@@ -55,6 +57,12 @@ public:
 	bool ConfigurePending() const {return fConfigurePending;}
 	void ClearConfigurePending() {fConfigurePending = false;}
 	struct GeometryInfo Geometry() {return fGeometry;}
+	bool Cropped() const {return fCropped;}
+	bool CropsToGeometry(const GeometryInfo &geometry);
+	bool UpdateCrop(const GeometryInfo &geometry);
+	void PlacePopup();
+	void TakeBackdrop();
+	bool CropsMenu() const {return fCropped && fPopup != NULL;}
 	HaikuSurface *Surface() {return fSurface;}
 	HaikuXdgToplevel *Toplevel() {return fToplevel;}
 	BWindow *Window();

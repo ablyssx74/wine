@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 #include <wayland-server-core.h>
 #include "Wayland.h"
@@ -134,6 +135,10 @@ public:
 	bool IsFrameStrip();     // a see-through strip beside the window, of a program that draws its own frame
 	bool HasFrameStrips();
 	BBitmap *Bitmap() const {return fState.buffer == NULL ? NULL : &fState.buffer->Bitmap();}
+	bool HasBackdrop() const {return fBackdrop != NULL;}
+	bool OpaqueFrame(BRect &frame) const {if (!fState.opaqueRgn.has_value()) return false; frame = fState.opaqueRgn->Frame(); return true;}
+	// the picture of this surface, or of the first subsurface that has one (with where it lies in this surface)
+	void CollectPictures(std::vector<std::pair<const BBitmap *, BPoint>> &pictures, BPoint offset);
 	bool InputRgnContains(BPoint p) {return !fState.inputRgn ? true : fState.inputRgn->Contains(p);}
 	void GetOffset(int32_t &x, int32_t &y) const {x = fState.dx; y = fState.dy;}
 	BSize Size() const;
