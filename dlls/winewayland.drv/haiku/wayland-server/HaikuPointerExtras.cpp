@@ -23,6 +23,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+// How many pointer locks and confinements there are, for HaikuSeatIsFrameDrag (read without the server lock)
+volatile int32 gHaikuConstraints = 0;
+
 extern const struct wl_interface zwp_relative_pointer_manager_v1_interface;
 extern const struct wl_interface zwp_pointer_constraints_v1_interface;
 extern const struct wl_interface wp_pointer_warp_v1_interface;
@@ -341,6 +344,7 @@ void
 Forget(Constraint *constraint)
 {
 	sConstraints.erase(std::remove(sConstraints.begin(), sConstraints.end(), constraint), sConstraints.end());
+	gHaikuConstraints = (int32)sConstraints.size();
 }
 
 bool
@@ -410,6 +414,7 @@ class HaikuPointerConstraints: public ZwpPointerConstraintsV1 {
 		if (region != NULL) constraint->hasRegion = HaikuGetRegionBounds(region, constraint->region);
 		if (!constraint->Init(Client(), Version(), id)) return;
 		sConstraints.push_back(constraint);
+		gHaikuConstraints = (int32)sConstraints.size();
 		if (TraceWanted()) fprintf(stderr, "pointer: %s asked for on %p (focus %p, %s)\n", constraint->IsLock() ? "lock" : "confine",
 			(void*)surface, (void*)sFocus, InTree(sFocus, surface) ? "inside" : "outside");
 		if (InTree(sFocus, surface)) Activate(constraint);

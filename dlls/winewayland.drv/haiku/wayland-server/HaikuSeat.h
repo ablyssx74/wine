@@ -133,3 +133,4 @@ public:
 
 
 HaikuSeatGlobal *HaikuGetSeat(struct wl_client *wl_client);
+bool HaikuSeatIsFrameDrag(const BMessage *msg);

@@ -467,6 +467,9 @@ void WaylandView::MessageReceived(BMessage *msg)
 		}
 		return;
 	}
+	// the frame of the window is being dragged: nothing for the program (checked before the server lock is taken, see below)
+	if (msg->what == B_MOUSE_MOVED && HaikuSeatIsFrameDrag(msg))
+		return;
 	{
 		WaylandEnv wlEnv(this, &fActiveWlEnv);
 

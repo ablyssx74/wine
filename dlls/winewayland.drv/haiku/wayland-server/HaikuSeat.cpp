@@ -25,6 +25,11 @@
 #include <stdio.h>
 #include <algorithm>
 
+// The buttons the seat has seen pressed in a window of the program, and how many pointer locks and confinements exist, kept where a
+// window's thread can read them without the server lock (see HaikuSeatIsFrameDrag).
+volatile int32 gHaikuMouseButtons = 0;
+extern volatile int32 gHaikuConstraints;
+
 extern const struct wl_interface wl_seat_interface;
 
 
@@ -378,6 +383,7 @@ void HaikuSeatGlobal::SetPointerFocus(HaikuSurface *surface, const BMessage &msg
 	}
 	if (fPointerFocus != surface) {
 		if (surface == NULL || msg.FindInt32("buttons", (int32*)&fOldMouseBtns) < B_OK) fOldMouseBtns = 0;
+		gHaikuMouseButtons = fOldMouseBtns;
 	}
 	fPointerFocus = surface;
 	fTrack.id = trackId;
@@ -671,6 +677,7 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 				AppKitPtrs::LockedPtr(surface->View())->SetMouseEventMask(B_POINTER_EVENTS);
 			}
 			fOldMouseBtns = btns;
+			gHaikuMouseButtons = fOldMouseBtns;
 			if (oldBtns == 0 && (btns & B_PRIMARY_MOUSE_BUTTON) != 0 && fTrack.id == trackClient && surface != held) {
 				HaikuSurface *window;
 				const uint32_t edge = FrameEdgeAt(surface, where, window);
@@ -761,6 +768,7 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 				SetPointerFocus(surface, fTrack.inside, *msg);
 			}
 			fOldMouseBtns = btns;
+			gHaikuMouseButtons = fOldMouseBtns;
 			return true;
 		}
 		case B_MOUSE_MOVED: {
@@ -1003,6 +1011,20 @@ void HaikuSeat::HandleGetTouch(uint32_t id)
 	abort();
 }
 
+
+
+// Mouse movement with a button down that was not pressed in a window of the program: the window is being moved or resized by its frame.
+// Called by the window's own thread before it takes the server lock: app_server waits for every window to accept a mouse event, so
+// events that are thrown away anyway must not queue behind the lock (the window then took the events slowly, and the mouse of the
+// whole desktop stuttered while a Wayland window was dragged).
+bool HaikuSeatIsFrameDrag(const BMessage *msg)
+{
+	if (msg->what != B_MOUSE_MOVED || gHaikuMouseButtons != 0 || gHaikuConstraints != 0 || msg->HasMessage("be:drag_message"))
+		return false;
+	int32 buttons = 0;
+	msg->FindInt32("buttons", &buttons);
+	return buttons != 0;
+}
 
 HaikuSeatGlobal *HaikuGetSeat(struct wl_client *wl_client)
 {
