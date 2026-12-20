@@ -3,6 +3,7 @@
 #include "HaikuSeat.h"
 #include "WaylandServer.h"
 #include "AppKitPtrs.h"
+#include "WaylandEnv.h"
 #include <Application.h>
 #include <AppDefs.h>
 #include <View.h>
@@ -399,6 +400,11 @@ status_t HaikuDataSource::ReadData(std::vector<uint8> &data, const char *mimeTyp
 	}
 
 	SendSend(mimeType, writePipe.Get());
+#ifdef __VOS__
+	// The request is only queued: the server does not send it before it is back in its event loop, and this waits for
+	// the answer. Without this the program never saw the request and the copied text came out empty.
+	wl_display_flush_clients(gDisplay);
+#endif
 	writePipe.Unset();
 
 	data.clear();
@@ -410,8 +416,15 @@ status_t HaikuDataSource::ReadData(std::vector<uint8> &data, const char *mimeTyp
 	pfd.fd = readPipe.Get();
 	pfd.events = POLLIN;
 
+	bool first = true;
 	while (true) {
+#ifdef __VOS__
+		// the program has to wake up, read the request and write: a first answer may take a while
+		int ret = poll(&pfd, 1, first ? 1000 : 200);
+		first = false;
+#else
 		int ret = poll(&pfd, 1, 50);
+#endif
 
 		if (ret > 0 && (pfd.revents & POLLIN)) {
 			ssize_t readLen = read(readPipe.Get(), buffer.data(), bufferSize);
