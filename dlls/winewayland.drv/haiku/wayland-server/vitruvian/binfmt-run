@@ -1,0 +1,13 @@
+#!/bin/sh
+# What the kernel starts for a Windows program that is marked executable (binfmt_misc,
+# /usr/lib/binfmt.d/vos-wine.conf). Tracker runs such a file as a program instead of opening it with Wine Launcher.
+# Only programs (they begin with "MZ"): a batch file or shortcut marked executable must stay out of this, because Wine
+# hands those back to the kernel to run, which would start Wine again and again.
+file=$1
+[ "$VOS_WINE_BINFMT" != "$file" ] || exit 126
+export VOS_WINE_BINFMT="$file"
+# a double-click: programs expect to start in their own folder
+if [ $# -eq 1 ]; then
+	case $file in /*) cd "${file%/*}/" 2>/dev/null ;; esac
+fi
+exec /usr/bin/vos-wine "$@"

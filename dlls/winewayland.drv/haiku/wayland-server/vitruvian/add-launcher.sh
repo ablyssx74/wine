@@ -12,6 +12,10 @@ app=/system/apps/WineLauncher
 sig=application/x-vnd.Wine-Launcher
 
 mkdir -p "$root/system/apps" "$root/system/lib/vos-wine/types"
+# a Windows program marked executable is run by the kernel, not opened: it is told to start Wine
+install -Dm755 "$here/binfmt-run" "$root/usr/lib/vos-wine/binfmt-run"
+mkdir -p "$root/usr/lib/binfmt.d"
+echo ':vosWine:M::MZ::/usr/lib/vos-wine/binfmt-run:' > "$root/usr/lib/binfmt.d/vos-wine.conf"
 g++ -std=c++17 -O2 -s "$here/launcher.cpp" -o "$root$app" $(pkg-config --cflags --libs vos) -lbe
 rc -o "$tmp/launcher.rsrc" "$here/launcher.rdef"
 xres -o "$root$app" "$tmp/launcher.rsrc"
@@ -54,6 +58,7 @@ for f in /system/lib/vos-wine/types/*.rsrc; do
 	t=$db/$(basename "$f" .rsrc)
 	: > "$t" && resattr -O -o "$t" "$f" || true
 done
+systemctl restart systemd-binfmt 2>/dev/null || true
 if [ "$1" = configure ]; then
 	echo "vos-wine: restart the system so that double-clicking Windows files is recognised"
 fi
@@ -64,6 +69,7 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
 	for t in x-dosexec x-ms-installer x-ms-shortcut x-ms-batch x-vnd.wine-launcher; do
 		rm -f /system/data/mime_db/application/$t
 	done
+	systemctl restart systemd-binfmt 2>/dev/null || true
 fi
 END
 chmod 755 "$root/DEBIAN/postrm"

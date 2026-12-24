@@ -7,7 +7,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(cd "$1" && pwd)
 server=$(realpath "$2"); dxvk=$(realpath "$3"); dxvk_license=$(realpath "$4")
-ver=11.23-11
+ver=11.23-12
 vos=$(dpkg-query -W -f='${Version}' vos)
 root=$(mktemp -d)
 tmp=$(mktemp -d)
@@ -39,6 +39,9 @@ i686-w64-mingw32-strip --strip-unneeded "$root$P"/lib/wine/i386-windows/*.dll "$
 
 install -Dm755 "$server" "$root/system/lib/vos-wine/haiway-server"
 install -Dm755 "$here/vos-wine" "$root/usr/bin/vos-wine"
+# asked by vos-wine whether there is a graphics card DXVK can use
+mkdir -p "$root/usr/lib/vos-wine"
+gcc -O2 -s "$here/gpucheck.c" -o "$root$P/vos-wine-gpu" -ldl
 # the tray icons of Windows programs: the program Wine's driver starts, and the item it puts into the Deskbar
 sh "$here/build-tray.sh" "$tmp/tray"
 install -m755 "$tmp/tray/vos-wine-tray" "$tmp/tray/winetrayitem" "$root/system/lib/vos-wine/"
@@ -72,5 +75,6 @@ Recommends: mesa-vulkan-drivers, gstreamer1.0-plugins-good
 Description: Windows programs on Vitruvian (Wine 11.23 with HaiWay)
  Wine 11.23 with mimalloc, DXVK and fixes from the Haiku port, showing its windows as Vitruvian's own through the
  HaiWay Wayland server. Run a program with: vos-wine program.exe
+ DXVK is used when a graphics card has a Vulkan 1.3 driver, Wine's own Direct3D otherwise.
 EOC
 dpkg-deb --root-owner-group -Zxz --build "$root" "vos-wine_${ver}_amd64.deb"

@@ -22,6 +22,18 @@ resattr -O -o "$dir/$name" "$dir/$name" >/dev/null 2>&1
 # our own Wine (/usr/lib/vos-wine) if it is there, otherwise the system's
 wine=/usr/lib/vos-wine/bin/wine
 [ -x "$wine" ] || wine=wine
+# DXVK (Direct3D on Vulkan) needs a graphics card with a Vulkan 1.3 driver. Without one it cannot start, and programs
+# such as Telegram close at once, so Wine's own Direct3D is used then, also in a Wine folder that already has DXVK.
+# Looked at on every start, so DXVK comes back when a driver is installed. WINEDXVK=1 keeps DXVK, WINEDXVK=0 turns it off.
+gpu=${VOS_WINE_GPU:-/usr/lib/vos-wine/vos-wine-gpu}
+nodxvk=
+case ${WINEDXVK-} in
+0) nodxvk=1 ;;
+1) ;;
+*) if [ -x "$gpu" ] && ! "$gpu"; then nodxvk=1; fi ;;
+esac
+# (in front, so that an override the user gives for one of these still counts)
+[ -z "$nodxvk" ] || export WINEDLLOVERRIDES="d3d8,d3d9,d3d10core,d3d11,dxgi,d3d12,d3d12core=b${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 # HaiWay takes pictures from main memory only: without this a graphics card could not hand its frames over
 export MESA_VK_WSI_DEBUG="${MESA_VK_WSI_DEBUG:-sw}"
 exec "$dir/$name" "${VOS_WINE:-$wine}" "$@"

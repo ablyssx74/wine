@@ -80,3 +80,11 @@ DXVK creates devices (64 and 32 bit) and `d3dpaint.c` draws into a window.
 
 A real graphics card (`vos-wine` sets `MESA_VK_WSI_DEBUG=sw` so that frames come through main memory), OpenGL, sound,
 video, games. No menu entry or file association yet: programs are started with `vos-wine program.exe`.
+
+## Executable programs and graphics cards (11.23-12)
+
+- A program marked executable was run by the kernel and failed. `/usr/lib/binfmt.d/vos-wine.conf` hands files that begin
+  with `MZ` to `binfmt-run`. Only those: a `.bat` given back to the kernel starts Wine without end.
+- DXVK without a Vulkan driver made Telegram close at once, and `WINEDXVK=0` did not help a folder that already had it.
+  `vos-wine` asks `vos-wine-gpu` (`gpucheck.c`) and sets the Direct3D DLLs to builtin when there is no Vulkan 1.3 card
+  (a software device does not count).
