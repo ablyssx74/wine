@@ -1,3 +1,4 @@
+#include "HaikuTransparentWindow.h"
 #include "HaikuXdgSurface.h"
 #include "HaikuXdgShell.h"
 #include "HaikuXdgToplevel.h"
@@ -125,8 +126,11 @@ void XdgSurfaceHook::HandleCommit()
 		}
 		// A menu is not see-through, and the corners and the shadow of its picture are clear: what is on the screen under it is taken before
 		// it is shown, and drawn under the picture.
-		if (fXdgSurface->fPopup != NULL && !fXdgSurface->HasServerDecoration() && !fXdgSurface->Surface()->HasBackdrop())
+		if (fXdgSurface->fPopup != NULL && !fXdgSurface->HasServerDecoration() && !fXdgSurface->Surface()->HasBackdrop()
+			&& HaiwayTransparentWindowFlag() == 0)
 			fXdgSurface->TakeBackdrop();
+		// (now that the window has its look)
+		fXdgSurface->Surface()->UpdateSeeThrough();
 		fXdgSurface->Window()->Show();
 		fXdgSurface->fSurfaceInitalized = true;
 	}

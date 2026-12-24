@@ -132,6 +132,7 @@ public:
 	virtual ~HaikuSurface();
 
 	BView *View() const {return (BView*)fView;}
+	void UpdateSeeThrough();   // make the surface's window see-through, on a composited desktop
 	bool IsFrameStrip();     // a see-through strip beside the window, of a program that draws its own frame
 	bool HasFrameStrips();
 	BBitmap *Bitmap() const {return fState.buffer == NULL ? NULL : &fState.buffer->Bitmap();}

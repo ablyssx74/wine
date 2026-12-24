@@ -7,7 +7,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 W=$(cd "$1" && pwd)
 server=$(realpath "$2"); dxvk=$(realpath "$3"); dxvk_license=$(realpath "$4")
-ver=11.23-12
+ver=11.23-13
 vos=$(dpkg-query -W -f='${Version}' vos)
 root=$(mktemp -d)
 tmp=$(mktemp -d)

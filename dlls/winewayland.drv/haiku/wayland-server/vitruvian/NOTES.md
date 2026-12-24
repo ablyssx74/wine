@@ -88,3 +88,10 @@ video, games. No menu entry or file association yet: programs are started with `
 - DXVK without a Vulkan driver made Telegram close at once, and `WINEDXVK=0` did not help a folder that already had it.
   `vos-wine` asks `vos-wine-gpu` (`gpucheck.c`) and sets the Direct3D DLLs to builtin when there is no Vulkan 1.3 card
   (a software device does not count).
+
+## Compositing desktop (11.23-13)
+
+With the vos-compositor package, menus and frameless windows with see-through parts are real transparent windows. HaiWay asks
+`/usr/lib/vos-composite/vos_composite_shim.so` whether the running app_server composites; without it nothing changes.
+The view of a see-through window has no `B_TRANSPARENT_BACKGROUND` (app_server would paint the window's white ground behind it)
+and copies its picture; views inside it compose their alpha.

@@ -596,7 +596,7 @@ void WaylandView::Draw(BRect dirty)
 		// a subsurface of the window's own, so it is the corners of the window that count: where one lies in this picture, a square at it
 		// gets the colour of the edge next to it, so the clear pixels blend in.
 		if (Window() != NULL && Window()->Feel() == B_NORMAL_WINDOW_FEEL && bmp->ColorSpace() == B_RGBA32
-			&& fSurface->fBackdrop == NULL) {
+			&& fSurface->fBackdrop == NULL && (Window()->Flags() & HaiwayTransparentWindowFlag()) == 0) {
 			const int radius = 16;
 			const int bmpWidth = (int)bmp->Bounds().Width() + 1, bmpHeight = (int)bmp->Bounds().Height() + 1;
 			const BRect onScreen = ConvertToScreen(Bounds());
@@ -658,10 +658,13 @@ void WaylandView::Draw(BRect dirty)
 			remaining.Exclude(&fSurface->fState.opaqueRgn.value());
 			viewLocked->ConstrainClippingRegion(&remaining);
 		}
-		// a see-through window of its own: the surface's alpha is the window's, so it is copied, not laid over what is there
-		if (mode == B_OP_ALPHA && fSurface->fSubWindow != NULL && Parent() == NULL && fSurface->fBackdrop == NULL
-			&& (Window()->Flags() & HaiwayTransparentWindowFlag()) != 0) {
-			mode = B_OP_COPY;
+		// a see-through window: the surface's alpha is the window's. Its own view copies it; a view inside (a subsurface) is laid over
+		// that one with the alphas composed, or what is half clear (a shadow) is lost.
+		if (mode == B_OP_ALPHA && fSurface->fBackdrop == NULL && (Window()->Flags() & HaiwayTransparentWindowFlag()) != 0) {
+			if (Parent() == NULL)
+				mode = B_OP_COPY;
+			else
+				viewLocked->SetBlendingMode(B_PIXEL_ALPHA, B_ALPHA_COMPOSITE);
 		}
 		viewLocked->SetDrawingMode(mode);
 		const auto &viewportSrc = fSurface->fState.viewportSrc;
@@ -799,6 +802,47 @@ bool HaikuSurface::NeedsOwnWindow()
 	return ox < -slack || oy < -slack || ox + size.width > rootWidth + slack || oy + size.height > rootHeight + slack;
 }
 
+// A borderless window whose own surface has an alpha channel (a menu, with rounded corners and a shadow) is shown through
+// app_server's compositor by that alpha. Only on a composited desktop; a window with a frame, or one that covers the screen, is
+// never made see-through. HAIWAY_TRANSPARENT_POPUPS=0 or =1 decides it either way.
+void HaikuSurface::UpdateSeeThrough()
+{
+	if (HaiwayTransparentWindowFlag() == 0 || (fSubsurface != NULL && fSubWindow == NULL)
+		|| View() == NULL || View()->Window() == NULL) {
+		return;
+	}
+	auto viewLocked = AppKitPtrs::LockedPtr(View());
+	BWindow *window = viewLocked->Window();
+	BBitmap *bitmap = Bitmap();
+	if (window == NULL || bitmap == NULL) {
+		return;
+	}
+	bool alpha = false;
+	switch (bitmap->ColorSpace()) {
+		case B_RGBA64: case B_RGBA32: case B_RGBA15: case B_RGBA64_BIG: case B_RGBA32_BIG: case B_RGBA15_BIG:
+			alpha = true;
+			break;
+		default:
+			break;
+	}
+	BScreen screen(window);
+	bool coversScreen = screen.IsValid() && window->Frame().Width() >= screen.Frame().Width()
+		&& window->Frame().Height() >= screen.Frame().Height();
+	bool want = alpha && window->Look() == B_NO_BORDER_WINDOW_LOOK && !coversScreen;
+	uint32 flags = window->Flags();
+	uint32 wanted = want ? (flags | kHaiwayTransparentWindow) : (flags & ~kHaiwayTransparentWindow);
+	if (wanted != flags) {
+		window->SetFlags(wanted);
+		viewLocked->Invalidate();
+	}
+	// app_server paints the window's white ground behind a view with B_TRANSPARENT_BACKGROUND: the window's own view goes
+	// without it, and copies its picture (with the alpha) instead of blending it (see WaylandView::Draw)
+	if (want && viewLocked->Parent() == NULL && (viewLocked->Flags() & B_TRANSPARENT_BACKGROUND) != 0) {
+		viewLocked->SetFlags(viewLocked->Flags() & ~B_TRANSPARENT_BACKGROUND);
+		viewLocked->Invalidate();
+	}
+}
+
 void HaikuSurface::MoveToOwnWindow()
 {
 	HaikuSurface *root = fSubsurface->Root();
@@ -861,6 +905,7 @@ void HaikuSurface::MoveToOwnWindow()
 				break;
 		}
 	}
+	UpdateSeeThrough();
 	HaikuWatchPopup(window, this);
 	window->Show();
 	window->Unlock();
@@ -1219,38 +1264,14 @@ void HaikuSurface::HandleCommit()
 				}
 			}
 			uint32 flags = viewLocked->Flags();
-			uint32 want = alpha ? (flags | B_TRANSPARENT_BACKGROUND) : (flags & ~B_TRANSPARENT_BACKGROUND);
+			const bool seeThroughRoot = viewLocked->Parent() == NULL && viewLocked->Window() != NULL
+				&& (viewLocked->Window()->Flags() & HaiwayTransparentWindowFlag()) != 0;
+			uint32 want = alpha && !seeThroughRoot ? (flags | B_TRANSPARENT_BACKGROUND) : (flags & ~B_TRANSPARENT_BACKGROUND);
 			if (want != flags) {
 				viewLocked->SetFlags(want);
 			}
 		}
-		// A borderless window whose own surface has an alpha channel (a menu of Telegram, with rounded corners and a shadow) is
-		// shown through app_server's compositor by that alpha: B_TRANSPARENT_WINDOW. Without it the clear pixels around the shape
-		// show as a white box. Only on a composited desktop (RenkuOS); a window with a frame, or one that covers the screen, is never
-		// made see-through. HAIWAY_TRANSPARENT_POPUPS=0 or =1 decides it either way.
-		if ((fSubsurface == NULL || fSubWindow != NULL) && HaiwayTransparentWindowFlag() != 0) {
-			BWindow *window = viewLocked->Window();
-			BBitmap *tb = Bitmap();
-			if (window != NULL && tb != NULL) {
-				bool alpha = false;
-				switch (tb->ColorSpace()) {
-					case B_RGBA64: case B_RGBA32: case B_RGBA15: case B_RGBA64_BIG: case B_RGBA32_BIG: case B_RGBA15_BIG:
-						alpha = true;
-						break;
-					default:
-						break;
-				}
-				BScreen screen(window);
-				bool coversScreen = screen.IsValid() && window->Frame().Width() >= screen.Frame().Width()
-					&& window->Frame().Height() >= screen.Frame().Height();
-				bool want = alpha && window->Look() == B_NO_BORDER_WINDOW_LOOK && !coversScreen;
-				uint32 flags = window->Flags();
-				uint32 wanted = want ? (flags | kHaiwayTransparentWindow) : (flags & ~kHaiwayTransparentWindow);
-				if (wanted != flags) {
-					window->SetFlags(wanted);
-				}
-			}
-		}
+		UpdateSeeThrough();
 		BSize size = Size();
 		viewLocked->ResizeTo(size.width, size.height);
 		if (opaqueViews && (size.width != fLastCommitSize.width || size.height != fLastCommitSize.height)) {
