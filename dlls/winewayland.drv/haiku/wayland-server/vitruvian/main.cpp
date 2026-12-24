@@ -171,13 +171,15 @@ static int Toplevels()
 	return count;
 }
 
-// Shutdown and reboot. The registrar asks every application to quit: a "no", or no answer in 3 seconds, stops it (or gets the
+// Shutdown and reboot, for Windows programs (other programs: EndProgram() below). The registrar asks every application to quit: a "no", or no answer in 3 seconds, stops it (or gets the
 // server killed, and unsaved work with it). Windows programs are asked the way Windows asks them, so that they can save and
 // close; the answer is yes only if all of them agreed in time. A program that shows a question of its own stays, with the
 // question, and the shutdown is called off.
 static std::atomic<bool> gProgramRunning(false);
 static std::atomic<pid_t> gEnder(-1);
 static std::atomic<int> gEnderStatus(0);
+static std::atomic<pid_t> gProgram(-1);
+static bool gIsFirefox = false;
 static bool gIsWine = false;
 static BString gWine;	// the folder of Wine's programs, with its slash
 
@@ -205,23 +207,66 @@ static bool EndSession()
 	return gEnder < 0 && WIFEXITED(gEnderStatus) && WEXITSTATUS(gEnderStatus) == 0;
 }
 
+// Any other program. Its windows cannot answer at once (a close is only a request to a Wayland program), so the plain
+// quit of this application always said no, and that called the shutdown off. Firefox is told to quit the way the system
+// tells it (SIGTERM), which keeps all its windows and tabs for the next start. Other programs get their windows' close
+// button pressed, so that they can ask about unsaved work. The answer is yes once nothing is left to lose.
+static void CloseToplevel(struct wl_resource *resource)
+{
+	wl_resource_post_event(resource, 1);	// xdg_toplevel.close
+}
+
+static enum wl_iterator_result CloseIfToplevel(struct wl_resource *resource, void *)
+{
+	if (strcmp(wl_resource_get_class(resource), "xdg_toplevel") == 0)
+		CloseToplevel(resource);
+	return WL_ITERATOR_CONTINUE;
+}
+
+static bool EndProgram()
+{
+	const pid_t program = gProgramRunning ? (pid_t)gProgram : -1;
+	if (gIsFirefox && program > 0)
+		kill(program, SIGTERM);
+	else {
+		gServerHandler.LockLooper();
+		struct wl_client *client;
+		wl_client_for_each(client, wl_display_get_client_list(gDisplay))
+			wl_client_for_each_resource(client, CloseIfToplevel, NULL);
+		wl_display_flush_clients(gDisplay);
+		gServerHandler.UnlockLooper();
+	}
+
+	bool windows = true;
+	for (bigtime_t until = system_time() + 2500000; system_time() < until; snooze(10000)) {
+		gServerHandler.LockLooper();
+		windows = Toplevels() > 0;
+		gServerHandler.UnlockLooper();
+		// (Firefox is waited for to the end: it is still writing after its windows are gone)
+		if (!windows && !(gIsFirefox && gProgramRunning))
+			return true;
+	}
+	return !windows;
+}
+
 static filter_result ShutdownRequest(BMessage *message, BHandler **, BMessageFilter *)
 {
 	bool shutdown = false;
-	if (!gIsWine || message->FindBool("_shutdown_", &shutdown) != B_OK || !shutdown)
+	if (message->FindBool("_shutdown_", &shutdown) != B_OK || !shutdown)
 		return B_DISPATCH_MESSAGE;
 
 	gServerHandler.LockLooper();
 	// (asked after another program's server has ended the session: a second wineboot would only start Wine again)
 	bool gone = !gProgramRunning && Toplevels() == 0;
 	gServerHandler.UnlockLooper();
-	bool agreed = gone || EndSession();
+	bool agreed = gone || (gIsWine ? EndSession() : EndProgram());
 
 	BMessage reply(B_REPLY);
 	reply.AddBool("result", agreed);
 	reply.AddInt32("thread", be_app->Thread());
 	message->SendReply(&reply);
-	if (agreed)
+	// (a program still writing keeps its display until it has ended)
+	if (agreed && (gIsWine || !gProgramRunning))
 		_exit(0);
 	return B_SKIP_MESSAGE;
 }
@@ -308,8 +353,11 @@ int main(int argc, char **argv)
 		RunAgain(argv[0]);
 	UseProgramIcon(argc, argv);
 	new Application(Signature(argv[0]).String());
-	if (argc > 1)
+	if (argc > 1) {
 		FindWine(argv[1]);
+		const char *name = strrchr(argv[1], '/');
+		gIsFirefox = strncmp(name != NULL ? name + 1 : argv[1], "firefox", 7) == 0;
+	}
 	if (gIsWine && argc > 2)
 		RememberProgram(argv[0], argc - 2, argv + 2);
 	be_app->AddCommonFilter(new BMessageFilter(B_QUIT_REQUESTED, ShutdownRequest));
@@ -337,6 +385,7 @@ int main(int argc, char **argv)
 
 	setenv("WAYLAND_DISPLAY", socket, 1);
 	pid_t program = argc > 1 ? fork() : -1;
+	gProgram = program;
 	gProgramRunning = program > 0;
 	if (program == 0) {
 		execvp(argv[1], argv + 1);
