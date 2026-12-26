@@ -470,15 +470,14 @@ void HaikuSeatGlobal::DismissPopup(HaikuSurface *surface)
 	}
 }
 
-// RenkuOS: app_server can take over the drag of a window that has a title bar of its own, so that it moves like one dragged
-// by its tab (wobbly and see-through, where that is set). Where it can't (Haiku, a RenkuOS without the request), the window
+// RenkuOS, and V\OS with vos-compositor: app_server can take over the drag of a window that has a title bar of its own, so that it moves like one dragged
+// by its tab (wobbly and see-through, where that is set). Where it can't (Haiku, a server without the request), the window
 // is moved here, as it is with WINE_HAIKU_SERVER_MOVE=0.
 static bool BeginServerMove(BWindow *window)
 {
 	static const int32 kBeginWindowDrag = 'RSwd';	// AS_BEGIN_WINDOW_DRAG
-	static bool (*isComposited)() = (bool (*)())dlsym(RTLD_DEFAULT, "is_composited_desktop");
 	const char *setting = getenv("WINE_HAIKU_SERVER_MOVE");
-	if ((setting != NULL && strcmp(setting, "0") == 0) || isComposited == NULL || !isComposited())
+	if ((setting != NULL && strcmp(setting, "0") == 0) || !HaiwayDesktopComposited())
 		return false;
 
 	BPrivate::AppServerLink link;

@@ -12,18 +12,27 @@
 // that is running composites); HAIWAY_TRANSPARENT_POPUPS=0 or =1 decides it either way.
 static const uint32 kHaiwayTransparentWindow = 0x80000000;   // B_TRANSPARENT_WINDOW of RenkuOS (an enum there, not on Haiku)
 
+// is the running app_server a compositing one?
+static inline bool HaiwayDesktopComposited()
+{
+	static bool (*const isComposited)() = []() -> bool (*)() {
+		bool (*found)() = (bool (*)())dlsym(RTLD_DEFAULT, "is_composited_desktop");
+		if (found == NULL) {
+			if (void *shim = dlopen("/usr/lib/vos-composite/vos_composite_shim.so", RTLD_NOW | RTLD_LOCAL))
+				found = (bool (*)())dlsym(shim, "is_composited_desktop");
+		}
+		return found;
+	}();
+	return isComposited != NULL && isComposited();
+}
+
 static inline uint32 HaiwayTransparentWindowFlag()
 {
 	static const uint32 flag = []() -> uint32 {
 		const char *env = getenv("HAIWAY_TRANSPARENT_POPUPS");
 		if (env != NULL)
 			return strcmp(env, "0") != 0 ? kHaiwayTransparentWindow : 0;
-		bool (*isComposited)() = (bool (*)())dlsym(RTLD_DEFAULT, "is_composited_desktop");
-		if (isComposited == NULL) {
-			if (void *shim = dlopen("/usr/lib/vos-composite/vos_composite_shim.so", RTLD_NOW | RTLD_LOCAL))
-				isComposited = (bool (*)())dlsym(shim, "is_composited_desktop");
-		}
-		return (isComposited != NULL && isComposited()) ? kHaiwayTransparentWindow : 0;
+		return HaiwayDesktopComposited() ? kHaiwayTransparentWindow : 0;
 	}();
 	return flag;
 }
