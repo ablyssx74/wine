@@ -643,16 +643,24 @@ bool HaikuSeatGlobal::MessageReceived(HaikuSurface *surface, BMessage *msg)
 				for (HaikuPointer *pointer = fPointerIfaces.First(); pointer != NULL; pointer = fPointerIfaces.GetNext(pointer)) {
 					if (pointer->Client() != fPointerFocus->Client()) continue;
 					pointer->SendAxisSource(WlPointer::axisSourceWheel);
+					// the size of the step: since version 8 in 120ths of a notch, and the old event must not be sent
+					if (wl_resource_get_version(pointer->ToResource()) >= 8)
+						pointer->SendAxisValue120(WlPointer::axisHorizontalScroll, (int32_t)(dx*120));
+					else
+						pointer->SendAxisDiscrete(WlPointer::axisHorizontalScroll, (int32_t)dx);
 					pointer->SendAxis(when/1000, WlPointer::axisHorizontalScroll, wl_fixed_from_double(dx*10.0));
-					pointer->SendAxisDiscrete(WlPointer::axisHorizontalScroll, dx);
 				}
 			}
 			if (dy != 0) {
 				for (HaikuPointer *pointer = fPointerIfaces.First(); pointer != NULL; pointer = fPointerIfaces.GetNext(pointer)) {
 					if (pointer->Client() != fPointerFocus->Client()) continue;
 					pointer->SendAxisSource(WlPointer::axisSourceWheel);
+					// the size of the step: since version 8 in 120ths of a notch, and the old event must not be sent
+					if (wl_resource_get_version(pointer->ToResource()) >= 8)
+						pointer->SendAxisValue120(WlPointer::axisVerticalScroll, (int32_t)(dy*120));
+					else
+						pointer->SendAxisDiscrete(WlPointer::axisVerticalScroll, (int32_t)dy);
 					pointer->SendAxis(when/1000, WlPointer::axisVerticalScroll, wl_fixed_from_double(dy*10.0));
-					pointer->SendAxisDiscrete(WlPointer::axisVerticalScroll, dy);
 				}
 			}
 			for (HaikuPointer *pointer = fPointerIfaces.First(); pointer != NULL; pointer = fPointerIfaces.GetNext(pointer)) {
