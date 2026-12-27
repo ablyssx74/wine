@@ -219,12 +219,16 @@ bool HaikuXdgSurface::UpdateCrop(const GeometryInfo &geometry)
 		// menu, as the geometry)
 		BRect crop(geometry.x, geometry.y, geometry.x + geometry.width - 1, geometry.y + geometry.height - 1);
 		BRect opaque;
-		if (fPopup != NULL && Surface()->OpaqueFrame(opaque)) {
-			opaque = opaque & crop;
-			if (opaque.IsValid() && opaque.Width() > 8 && opaque.Height() > 8)
-				crop = opaque;
-		} else if (fPopup != NULL) {
-			// no opaque region either: the part of the picture that has something in it
+		if (fPopup != NULL) {
+			// The opaque region is not all of a menu: Firefox marks only a band of a menu with round corners, which leaves out its top
+			// and bottom rows (or its sides). So what is solid in the picture is kept too.
+			const BRect whole = crop;
+			BRect marked;
+			if (Surface()->OpaqueFrame(opaque)) {
+				opaque = opaque & whole;
+				if (opaque.IsValid() && opaque.Width() > 8 && opaque.Height() > 8)
+					marked = opaque;
+			}
 			std::vector<std::pair<const BBitmap *, BPoint>> pictures;
 			Surface()->CollectPictures(pictures, BPoint(0, 0));
 			bool usable = !pictures.empty();
@@ -254,6 +258,9 @@ bool HaikuXdgSurface::UpdateCrop(const GeometryInfo &geometry)
 				if (right - left > 8 && bottom - top > 8)
 					crop = BRect(left, top, right, bottom);
 			}
+			// (no picture to go by: the marked part alone)
+			if (marked.IsValid())
+				crop = crop == whole && !usable ? marked : crop | marked;
 		}
 		const BPoint oldOrigin = fCropRect.IsValid() ? fCropRect.LeftTop() : BPoint(0, 0);
 		if (!fCropped) {
